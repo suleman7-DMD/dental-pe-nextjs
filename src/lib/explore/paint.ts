@@ -12,16 +12,20 @@ export type Outline={zip:string;path:Path2D;test:(lon:number,lat:number)=>boolea
 export type Skin={day:boolean;opacity:number;shade:Shade;lens:Lens;labels:boolean;boundaries:boolean;callouts:boolean;bubbles:Bubble}
 export type District=Outline & {color?:string}
 type Ctx=CanvasRenderingContext2D
-// Offset world paths near Chicago to keep sub-pixel precision at street zoom.
+// Store vertices in local, zoom-11 pixels. With fractional world units
+// WebKit simplifies the stroke before applying the transform, cutting across
+// real corners even though the fill and the hit test preserve them.
 const origin=world([-88,42])
+const pathUnits=512*2**11
 function mapPath(shape:Area) {
   const path=new Path2D()
   const poly=shape.type==='Polygon'?[shape.coordinates]:shape.coordinates
   for(const rings of poly) for(const ring of rings) {
     for(const [i,p] of ring.entries()) {
       const [x,y]=world(p)
-      if(!i) path.moveTo(x-origin[0],y-origin[1])
-      else path.lineTo(x-origin[0],y-origin[1])
+      const u=(x-origin[0])*pathUnits,v=(y-origin[1])*pathUnits
+      if(!i) path.moveTo(u,v)
+      else path.lineTo(u,v)
     }
     path.closePath()
   }
@@ -43,8 +47,7 @@ export function paintLand(c:Ctx,view:Camera,size:Size,day:boolean,paths:Path2D[]
   c.save()
   c.fillStyle=day?'#bddff8':'#0c1225'
   c.fillRect(0,0,size.width,size.height)
-  boundary(c,f)
-  c.lineWidth=1/f.s
+  boundary(c,f,1)
   c.strokeStyle=day?'#bcc0d2':'#565574'
   c.fillStyle=day?'#f1f1f4':'#1e2236'
   for(const path of paths){c.fill(path,'evenodd');c.stroke(path)}
@@ -95,20 +98,21 @@ export function surface(canvas:HTMLCanvasElement,size:Size) {
   c.clearRect(0,0,size.width,size.height)
   return c
 }
-function boundary(c:Ctx,f:ReturnType<typeof frame>) {
+function boundary(c:Ctx,f:ReturnType<typeof frame>,line:number) {
   const [x,y]=f.project(origin)
   c.translate(x,y)
-  c.scale(f.s,f.s)
+  const pixel=f.s/pathUnits
+  c.scale(pixel,pixel)
+  c.lineWidth=line/pixel
   c.lineJoin='round'
 }
 export function highlight(c:Ctx,view:Camera,size:Size,area:District|undefined,zipColor:string,pin?:Pin,site?:Dot[],showRing=false) {
   const f=frame(view,size)
   if(area) {
     c.save()
-    boundary(c,f)
+    boundary(c,f,1.8)
     c.strokeStyle=zipColor
     c.fillStyle=zipColor+(view.zoom>=13?'0a':'19')
-    c.lineWidth=1.8/f.s
     c.fill(area.path,'evenodd')
     c.stroke(area.path)
     c.restore()
@@ -295,8 +299,7 @@ function paintNames(c:Ctx,view:Camera,size:Size,data:Inventory,pins:Pin[],day:bo
 export function paint(c:Ctx,view:Camera,size:Size,areas:District[],data:Inventory,pins:Pin[],skin:Skin,saved:Set<string>,ads:Set<string>,reserved:number[][],field?:Surface,route?:CommuteResult) {
   const f=frame(view,size)
   c.save()
-  boundary(c,f)
-  c.lineWidth=(view.zoom>10?1.1:.65)/f.s
+  boundary(c,f,view.zoom>10?1.1:.65)
   c.strokeStyle=skin.day?'#43477466':'#b3bbff63'
   // Fade the regional tint at street scale so entrances and roads remain readable.
   const strength=skin.opacity*clamp(1-(view.zoom-12)*.23,.18,1)

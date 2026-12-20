@@ -56,6 +56,24 @@ async function check(browser,base,width,{setup}={}) {
       expect(visible,end+' is visible and draggable at '+width).toBeTruthy()
     }
   }
+  // A scaled canvas path used to lose corners in WebKit. A highlighted
+  // ZIP should meet its strong outline before the transparent exterior.
+  // Allow for antialiasing, narrow slivers, and the dashed four-mile ring.
+  const checkOutline=async()=>{
+    await expect.poll(async()=>page.locator('.xp-highlight').evaluate(canvas=>{
+      const {width:w,height:h}=canvas
+      const p=canvas.getContext('2d').getImageData(0,0,w,h).data
+      let outline=0,cut=0
+      for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++) {
+        const i=(w*y+x)*4+3
+        if(p[i]<24||p[i]>26)continue // Interior tint is 0x19.
+        const neighbors=[p[i-4],p[i+4],p[i-w*4],p[i+w*4]]
+        if(neighbors.some(a=>a<15))cut++
+        if(neighbors.some(a=>a>=50))outline++
+      }
+      return outline>20 && outline>3*cut
+    }),{timeout:max,message:'The outline follows the selected ZIP fill'}).toBe(true)
+  }
   try {
     await page.goto(base+'/',{waitUntil:'domcontentloaded'})
     if(local(base))await page.addStyleTag({content:'nextjs-portal{display:none!important}'})
@@ -155,6 +173,7 @@ async function check(browser,base,width,{setup}={}) {
     await page.reload({waitUntil:'domcontentloaded'})
     if(local(base))await page.addStyleTag({content:'nextjs-portal{display:none!important}'})
     await expect(page.locator('.xp-area')).toHaveAttribute('data-zip',pinnedZip,{timeout:max})
+    await checkOutline()
     await button('People',xp).click()
     await button('Under 18',xp).click()
     await expect(button('Under 18',xp)).toHaveAttribute('aria-pressed','true')
