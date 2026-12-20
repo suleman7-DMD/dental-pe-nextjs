@@ -178,7 +178,7 @@ const byName = new Intl.Collator('en-US', {numeric:true, sensitivity:'base'})
 
 function officeOrder(p: Preferences) {
   const job = p.goal === 'job'
-  const roleValue = (f: Fit) => f.role ? (/different (unit|address)|confirm the work location/i.test(f.row.work?.text || '') ? 1 : 2) : 0
+  const roleValue = (f: Fit) => f.row.roleInfo?.rank ?? 0
   const career = (f: Fit) => f.row.jobs ? (f.row.work && !f.role && /hygienist/i.test(f.row.work.text) ? 1 : 2) : 0
   const history = (f: Fit) => Number(f.row.signals.has('transition') || f.row.signals.has('opened') || f.row.signals.has('moved'))
   const capacity = (f: Fit) => Number(f.row.facts.get('operatories')?.kind==='documented' || f.row.facts.get('workload')?.kind==='documented')
@@ -201,6 +201,7 @@ export interface Result extends Region {
   matches: Fit[]
   available: Fit[]
   roles: number
+  roleSites: number
   careers: number
   teamPages: number
   full: number
@@ -213,7 +214,7 @@ function areaOrder(p: Preferences) {
   const compare = (a: Result, b: Result) => b.best - a.best ||
     (p.home && p.shorter ? band(a.matches[0]) - band(b.matches[0]) : 0) ||
     (p.goal === 'scout' ? (b.supplyFloor || 0) - (a.supplyFloor || 0) :
-      Number(b.roles > 0) - Number(a.roles > 0) ||
+      b.roleSites - a.roleSites || Number(b.roles > 0) - Number(a.roles > 0) ||
       (p.rules.some(r => r.mode !== 'avoid') ? b.bestCount - a.bestCount : 0) ||
       b.leads - a.leads || b.matches.length - a.matches.length || b.teamPages - a.teamPages) ||
     a.zip.localeCompare(b.zip)
@@ -258,6 +259,9 @@ export function recommend(index: Index, p: Preferences, times?: Times) {
     const matches = positive.length ? available.filter(f => f.hits.length > 0) : available
     const best = matches[0]?.quality ?? 0
     return {...r, passed, available, matches, best,
+      // Several office-specific roles are stronger job evidence than
+      // general careers links. Count only locations with the best fit.
+      roleSites:matches.filter(f => f.quality === best && (f.row.roleInfo?.rank ?? 0) >= 2).length,
       bestCount:matches.filter(f => f.quality === best).length,
       roles:matches.filter(f => f.role).length, careers:new Set(matches.flatMap(f => f.row.jobs ? [f.row.jobs] : [])).size,
       leads:matches.filter(f => f.row.jobs || f.role).length,

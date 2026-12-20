@@ -9,13 +9,14 @@ import {officeSearch} from '@/lib/directory/filters'
 import type {LiveOffice} from '@/lib/directory/live-directory'
 import {stages} from '@/lib/directory/shortlist'
 import {normalize} from '@/lib/directory/contact'
-import {defaults, type Preferences, type Result} from '@/lib/opportunities/recommend'
+import {defaults, withRule, type Preferences, type Result} from '@/lib/opportunities/recommend'
+import {roleFilters} from '@/lib/opportunities/roles'
 import {Panel} from '../directory/panel'
 import {StagePicker} from '../directory/office-list'
 import {MarketSources} from '../directory/live-summary'
 import {useFinder} from './context'
 import {ListOffices, qty, whyArea} from './results'
-import {driveLabel} from './office'
+import {driveLabel, OfficeRow} from './office'
 
 export function SearchSheet() {
   const {close, index, open, selectArea, search} = useFinder()
@@ -68,6 +69,32 @@ export function PinSheet({ids}: {ids:string[]}) {
         'These pins are close on the map. Zoom in to separate them.'}</p>
       {zips.slice(0,3).map(zip => <button className="of-link" key={zip} onClick={() => selectArea(zip)}>Explore {index.byZip.get(zip)?.name} · {zip}<ArrowRight size={14}/></button>)}
       <ListOffices rows={entries} showCity/>
+    </div>
+  </Panel>
+}
+
+export function RoleSheet() {
+  const {search,prefs,close,apply,preview} = useFinder()
+  const [choice,select] = useState('dentist_role')
+  const roles = search.matches.filter(f=>f.role)
+  const options = [['dentist_role','All'],...roleFilters].map(([id,label])=>({
+    id, label, rows:roles.filter(f=>f.row.facts.get(id)?.kind==='documented'),
+  }))
+  const current = options.find(o=>o.id===choice && o.rows.length) || options[0]
+  const canNarrow = !preview && prefs.goal==='job' && current.rows.length>0 && !prefs.rules.some(r=>r.id===current.id && r.mode==='require')
+  return <Panel title="Dentist role leads" close={close}>
+    <div className="of-edit">
+      <p>One entry per office in your results. The source may still be online after hiring ends. Confirm the opening and location.</p>
+      <div className="of-choices" aria-label="Role or schedule" role="group">
+        {options.filter(o=>o.rows.length).map(o=><button key={o.id} onClick={()=>select(o.id)}
+          aria-pressed={current.id===o.id}>{o.label} · {number(o.rows.length)}</button>)}
+      </div>
+      {canNarrow ? <button className="of-link" onClick={()=>apply(withRule(prefs,current.id,{mode:'require',leads:false}))}>
+        {current.id==='dentist_role' ? 'Require a dentist role mention' : 'Make this a must-have'} <ArrowRight size={16}/>
+      </button> : null}
+      {!roles.length ? <p>No office-specific dentist role leads in your current results.</p> :
+        <div className="of-office-group of-list">{current.rows.map(f=>
+          <OfficeRow key={f.row.id} fit={f} primary showCity showRole/>)}</div>}
     </div>
   </Panel>
 }
@@ -233,7 +260,8 @@ export function MethodSheet() {
     <h3>{p.goal === 'job' ? 'Start with a place to ask' : 'Look for lower listed supply'}</h3>
     {p.goal === 'job' ? <>
       <p>Of {qty(index.rows.length)} in scope, {number(role)} mention a dentist role and {number(career)} link to careers. A role can close. A careers page can cover other locations or occupations.</p>
-      <p>With equal preference fit, we favor ZIPs with a dentist role mention, then the number of best matches when you set preferences. Next come distinct offices with a role or careers link, total matching offices, then sites listing two or more dentist names. A shared employer can have several branches.</p>
+      <p>With equal fit, we favor more offices describing a dentist role among the best matches. Application instructions, standing applications and conflicting locations receive less weight. Next come other role leads, the number of best matches when you set preferences, offices with a role or careers link, matching offices and team rosters. Several branches can share an employer.</p>
+      <p>Titles, schedules and experience come from the same office-specific role note. We favor statements with a schedule. Dates marked “Checked” describe the evidence review. Read the original source for posting dates and terms.</p>
       <p>Within an area, we put dentist mentions first and flag uncertain work addresses. We favor clear contact details, careers links, stronger sources and team evidence. A roster may include visiting specialists.</p>
     </> : <>
       <p>We look for many residents per listed general office in two places, the ZIP and a 4-mile circle near its population center. We subtract the population margin and allow one extra office in each, then rank by the lower of those two ratios. The cards show unadjusted ratios.</p>

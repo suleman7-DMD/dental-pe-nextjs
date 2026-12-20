@@ -3,6 +3,7 @@
 import {ArrowUpRight, Bookmark, CarFront, Check, ChevronRight, ExternalLink, MapPin, Phone, TriangleAlert} from 'lucide-react'
 import {minutesSpare, previewRules, type Fit, type Preferences} from '@/lib/opportunities/recommend'
 import type {Prospect} from '@/lib/opportunities/evidence'
+import {roleFilters} from '@/lib/opportunities/roles'
 import type {RoadPair} from '@/lib/maps/commute'
 import {estimated, geoLabel, officeLink, shortDate} from '@/lib/directory/edition'
 import {safeWebsite} from '@/lib/directory/contact'
@@ -15,13 +16,20 @@ export function driveLabel(pair: RoadPair | undefined) {
   if (!pair[0] && !pair[1]) return 'Same road junction'
   return Math.ceil(pair[0] / 60) + ' min out · ' + Math.ceil(pair[1] / 60) + ' back'
 }
-const leadLabel = (f: Fit) => [...new Set(f.hits.map(h => (h.kind === 'lead' ? 'Lead · ' : '') + h.label +
-  (h.scope === 'practice' && h.label !== 'Careers page' ? ' (practice-wide)' : '')))].join(' · ')
+const roleKeys = ['dentist_role', ...roleFilters.map(([id])=>id)]
+function leadLabel(f: Fit, job:boolean) {
+  const role = job && f.row.roleInfo
+  const facts = f.hits.filter(h=>!role || !roleKeys.some(id=>f.row.facts.get(id)===h))
+  const text = facts.map(h => (h.kind === 'lead' ? 'Lead · ' : '') + h.label +
+    (h.scope === 'practice' && h.label !== 'Careers page' ? ' (practice-wide)' : ''))
+  if (role) text.push(role.headline)
+  return [...new Set(text)].join(' · ')
+}
 
 export function officeReason(f: Fit, p: Preferences) {
   const {row} = f
   if (f.excluded) return f.excluded
-  if (f.hits.length) return leadLabel(f) + (f.all ? '' : ' · Partial match')
+  if (f.hits.length) return leadLabel(f,p.goal==='job') + (f.all ? '' : ' · Partial match')
   if (!f.all) return 'Preferences unconfirmed'
   if (p.goal === 'scout') {
     if (row.signals.has('transition')) return 'Practice transition mentioned'
@@ -31,13 +39,7 @@ export function officeReason(f: Fit, p: Preferences) {
     if (row.facts.has('workload')) return 'Workload mentioned'
     const policy = row.office.profile?.notes?.find(n => n.kind === 'payment')
     if (policy) return 'Published billing policy' + (policy.scope === 'practice' ? ' (practice-wide)' : '')
-  } else if (f.role) {
-    if (/part[ -]time/i.test(row.work?.text || '')) return 'Part-time dentist role mentioned'
-    if (/full[ -]time/i.test(row.work?.text || '')) return 'Full-time dentist role mentioned'
-    if (/keeping applications/i.test(row.work?.text || '')) return 'Keeps dentist applications on file'
-    if (/different unit/i.test(row.work?.text || '')) return 'Dentist role · Confirm work address'
-    return 'Dentist role mentioned'
-  }
+  } else if (row.roleInfo) return row.roleInfo.headline
   const names = row.names >= 2 ? row.names + ' names on office page' : ''
   if (row.jobs && p.goal === 'job') return (row.work && /hygienist/i.test(row.work.text) ? 'Hygienist role mentioned' : 'Careers page') + (names ? ' · '+names : '')
   if (names) return names
@@ -50,7 +52,7 @@ export function nextStep(f: Fit, p: Preferences) {
   const {row} = f
   const link = safeWebsite(row.office.website)
   const phone = row.office.phone && 'tel:'+row.office.phone.replace(/\D/g,'')
-  if (p.goal === 'job' && f.role && row.work?.link) return {url:row.work.link, text:/keeping applications/i.test(row.work.text) ? 'How to apply' : 'Check role'}
+  if (p.goal === 'job' && f.role && row.work?.link) return {url:row.work.link, text:row.roleInfo?.file || row.roleInfo?.requirements ? 'How to apply' : 'Check role'}
   if (p.goal === 'job' && row.jobs) return {url:row.jobs, text:'Check careers'}
   const source = f.hits.find(h => h.url && h.kind === 'documented')
   if (source?.url) return {url:source.url, text:'See evidence'}
@@ -64,12 +66,13 @@ export function nextStep(f: Fit, p: Preferences) {
   return null
 }
 
-export function OfficeRow({fit:f, primary=false, showCity=false}: {fit:Fit; primary?:boolean; showCity?:boolean}) {
+export function OfficeRow({fit:f, primary=false, showCity=false, showRole=false}: {fit:Fit; primary?:boolean; showCity?:boolean; showRole?:boolean}) {
   const {prefs,book,open,setHover,hover,notify} = useFinder()
   const {row} = f
   const saved = book.ids.has(row.id)
   const stage = book.stages[row.id]
   const action = nextStep(f, prefs)
+  const role = prefs.goal === 'job' && !f.excluded && row.roleInfo
   const spare = minutesSpare(f.drive,prefs)
   const calling = action?.url.startsWith('tel:')
   return <article className="of-office" data-key={row.id} data-primary={primary} data-hover={hover === row.id}
@@ -91,10 +94,11 @@ export function OfficeRow({fit:f, primary=false, showCity=false}: {fit:Fit; prim
     </div>
     <div className="of-reason" data-good={!f.excluded && ((prefs.goal === 'job' && f.role) || !!f.hits.length)}
       data-fit={f.hits.length ? !f.all ? 'partial' : f.exact === f.hits.length ? 'documented' : 'lead' : undefined}>
-      <span>{officeReason(f,prefs)}{primary && f.role && row.work && !f.hits.length && !f.excluded && prefs.goal==='job' &&
-        <time dateTime={row.work.date}> · {shortDate(row.work.date)}</time>}</span>
+      <span>{officeReason(f,prefs)}</span>
       {f.drive !== undefined && <span className="of-drive"><CarFront size={14}/>{driveLabel(f.drive)}</span>}
     </div>
+    {role && showRole && <p className="of-job-note">{role.source.text}</p>}
+    {role && primary && <time className="of-role-date" dateTime={role.source.date}>Checked {shortDate(role.source.date)}</time>}
     {spare != null && spare>=0 && spare<5 && <p className="of-caution"><TriangleAlert size={14}/>Under 5 min to spare on at least one drive, before traffic.</p>}
     {row.contact && <p className="of-caution"><TriangleAlert size={14}/>Confirm contact details before visiting.</p>}
     {primary && <div className="of-office-actions">
@@ -109,6 +113,9 @@ function followUp(f: Fit, prefs: Preferences) {
   if (prefs.goal === 'scout') return 'Compare services, fees and appointment access with nearby offices. No sale or financial performance is implied.'
   if (f.row.contact?.tags.includes('confirm_branch')) return 'Does this branch currently offer general dentistry? Ask for the local contact before discussing a role.'
   if (f.row.contact) return 'Confirm the current office and entrance before discussing a role.'
+  if (f.row.roleInfo?.mismatch) return 'Which office and suite is this position for? Confirm that the posting is still active before planning a visit.'
+  if (f.row.roleInfo?.file || f.row.roleInfo?.requirements) return 'Are you recruiting a dentist for this office now, or collecting applications for later?'
+  if (f.row.roleInfo?.experience) return 'Is the '+f.row.roleInfo.kind+' position still available here? Is the experience requirement firm, and what schedule would I work?'
   if (f.role) return 'Is the dentist role still available at this location, and which days would I work here?'
   if (f.row.facts.get('fqhc')?.kind==='documented') return 'Who handles dentist hiring for this site, and what is the split between adult and pediatric visits?'
   if (prefs.rules.some(r => r.mode !== 'avoid' && r.id.startsWith('plan_'))) return 'Which product and dentist does the network agreement cover at this location?'
@@ -128,7 +135,7 @@ export function FitSummary({row}: {row:Prospect}) {
     {fit.excluded && <p className="of-caution">{fit.excluded}</p>}
     {row.work && <p>{row.work.text}</p>}
     {step && !step.url.startsWith('tel:') && <a className="of-link" target="_blank" rel="noreferrer" href={step.url}>
-      {step.text}{fit.role && row.work ? ' · ' + shortDate(row.work.date) : ''}<ArrowUpRight size={15}/>
+      {step.text}{prefs.goal==='job' && fit.role && row.work ? ' · Checked ' + shortDate(row.work.date) : ''}<ArrowUpRight size={15}/>
     </a>}
     {prefs.home && prefs.homes.map(zip => {
       const pair = screens[zip]?.times?.get(row.id)

@@ -70,6 +70,10 @@
 .of-preview button {display:inline-flex;align-items:center;gap:5px;min-height:32px;flex:none;color:#174b82;font-size:12px;font-weight:600}
 .of-preview button:hover {text-decoration:underline}
 .of-intro,.of-sub {font-size:14px;line-height:1.55;color:var(--sub);margin-top:6px;text-wrap:pretty}
+.of-role-link {display:flex;align-items:center;flex-wrap:wrap;gap:0 10px;margin-block:1px -2px}
+.of-role-link .of-link {font-size:inherit;min-height:32px;gap:1px;font-weight:600}
+.of-role-date {display:block;font-size:12px;color:var(--sub);margin-top:2px}
+.of-office .of-job-note {font-size:13px;line-height:1.55;color:#32505a;margin-block:6px}
 .of-sub {display:flex;gap:5px;align-items:center}
 .of-recommendation {background:white;box-shadow:0 2px 5px #183d4106;border:1px solid #dbe4e2;border-radius:19px;margin-top:20px;padding:19px 21px 11px;scroll-margin:20px}
 .of-recommendation[data-highlight=true] {border-color:#80b7aa;box-shadow:0 0 0 2px #cee6df}
@@ -151,6 +155,7 @@
 /* Map controls and callouts share the rank and color vocabulary of the list. */
 .of-map {min-width:0;min-height:0;position:relative;isolation:isolate;overflow:hidden;background:#e3efed}
 .of-map-host,.of-regional,.of-tags {position:absolute;inset:0;width:100%;height:100%}
+.of-map[data-loaded=false] .of-map-host {isolation:isolate}
 .of-map-host .maplibregl-canvas:focus-visible {outline-offset:-4px}
 .of-map-host .maplibregl-ctrl-bottom-right {font-size:10px}
 .of-map-host .maplibregl-ctrl-attrib {font-family:var(--font-sans);font-size:10px}
@@ -384,7 +389,8 @@
   .finder:not([data-wide=true]) .of-legend[data-detail=true] .of-legend-label {display:flex;font-size:12px}
   .finder:not([data-wide=true]) .of-legend[data-detail=true] .of-swatches-arrow {display:none}
   .finder:not([data-wide=true]) .of-radius {top:6px;left:7px;font-size:10px;padding:3px 6px}
-  .finder:not([data-wide=true]) .of-reduced {bottom:auto;top:0;right:56px}
+  .finder:not([data-wide=true]) .of-reduced {bottom:35px;left:0;right:auto;line-height:14px;font-size:10px;padding-block:0;pointer-events:none}
+  .finder:not([data-wide=true]) .of-map:has(.of-legend[data-detail=true]) .of-reduced {bottom:53px}
   .finder:not([data-wide=true]) .of-swatches {gap:3px 10px;justify-content:center}
   .finder:not([data-wide=true]) .of-swatches span {font-size:10.5px;gap:4px;line-height:1.1}
   .finder:not([data-wide=true]) .of-swatches-arrow {display:block}

@@ -121,6 +121,52 @@ describe('office-level evidence for recommendations',()=>{
     expect(rows[2].facts.has('dentist_role')).toBe(false)
     expect(rows[3].work?.tags).toContain('dentist_role')
   })
+  it('separates associate, lead and staffing evidence and never borrows a schedule from a different source',()=>{
+    const ad=(text:string)=>note('work',['dentist_role','recruitment'],text)
+    const senior=ad('The site posted a full-time Chicago lead dentist role. It asks for 8+ years of experience.')
+    const junior=ad('The office posted a full-time West Loop associate role. It asks for 1+ year of experience.')
+    const stored=note('work',['careers'],'The practice describes associate dentist opportunities and keeping applications on file.')
+    const offices=[
+      office('senior',{notes:[senior]}),
+      office('junior',{notes:[junior]}),
+      office('cv',{notes:[stored]}),
+      office('mixed',{notes:[ad('An associate dentist role is listed. A full-time hygienist is also wanted.')] }),
+      office('past',{notes:[note('work',['careers'],'It does not list an associate dentist role.')] }),
+      office('team',{notes:[note('team',['owner_associate'],'An owner and associate dentist work full time here.')] }),
+      office('group',{notes:[{...junior,scope:'practice'}]}),
+      office('multi',{notes:[ad('A part-time associate dentist role is advertised.'),senior]}),
+      office('other',{notes:[note('work',['recruitment'],'Hiring an assistant for full-time hours.')] }),
+    ]
+    const idx=createIndex({visible:offices,zips})
+    const jobs=(type:string)=>recommend(idx,must(type)).matches.map(f=>f.row.id).sort()
+    expect(jobs('associate_role')).toEqual(['junior','mixed','multi'])
+    expect(jobs('lead_role')).toEqual(['senior'])
+    expect(jobs('part_time_role')).toEqual(['multi'])
+    expect(jobs('full_time_role')).toEqual(['junior','senior'])
+    expect(jobs('dentist_role')).toEqual(['cv','junior','mixed','multi','senior'])
+    expect(idx.byId.get('senior')?.roleInfo?.headline).toContain('8+ years requested')
+    expect(idx.byId.get('junior')?.roleInfo?.headline).toBe('Full-time associate role · 1+ year requested')
+    expect(idx.byId.get('cv')?.roleInfo?.rank).toBe(1)
+    expect(idx.byId.get('multi')?.roleInfo?.experience).toBeUndefined()
+    expect(idx.byId.get('mixed')?.roleInfo?.schedule).toBe('')
+    expect(idx.byId.get('group')?.facts.get('dentist_role')?.kind).toBe('lead')
+    expect(readPersonal(JSON.stringify({prefs:must('associate_role')})).prefs.rules).toEqual(must('associate_role').rules)
+  })
+  it('favors more distinct dentist roles over a larger contact list and discounts address conflicts',()=>{
+    const ad=note('work',['dentist_role'],'The office posted an associate dentist role.')
+    const other={zip:'60004',city:'Arlington Heights'}
+    const addresses=Array.from({length:9},(_,i)=>({...office('backup'+i),...other}))
+    const idx=createIndex({zips:[...zips,other],visible:[
+      office('role1',{notes:[ad]}),office('role2',{notes:[ad]}),
+      {...office('role3',{notes:[ad]}),...other},
+      {...office('wrong',{notes:[{...ad,text:ad.text+' It gives a different unit.'}]}),...other},...addresses,
+    ]})
+    const q=recommend(idx,defaults)
+    expect(q.picks[0].zip).toBe('60540')
+    expect(q.picks[0].roleSites).toBe(2)
+    expect(q.byZip.get('60004')?.roles).toBe(2)
+    expect(q.byZip.get('60004')?.roleSites).toBe(1)
+  })
   it('handles unknowns, no matches, duplicate IDs, mailing ZIPs and missing pins',()=>{
     const p=office('a')
     const idx=createIndex({visible:[p,p,{...office('b'),latitude:null},{...office('c'),zip:'60541'}],

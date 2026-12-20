@@ -5,6 +5,7 @@ import {ArrowLeft, ArrowRight, Bookmark, BriefcaseBusiness, CarFront, ChevronRig
 import {income, number} from '@/lib/directory/markets'
 import {shortDate} from '@/lib/directory/edition'
 import {alternatives, defaults, withRule, type Fit, type Preferences, type Result, type Search} from '@/lib/opportunities/recommend'
+import {roleFilters} from '@/lib/opportunities/roles'
 import {useFinder} from './context'
 import {ChipBar} from './preferences'
 import {OfficeRow} from './office'
@@ -18,6 +19,14 @@ export function whyArea(area: Result, p: Preferences, search: Search) {
       (search.typical?' vs a typical '+number(search.typical)+'.':' per office.')
   }
   if (!n) return 'No matching office here with these preferences.'
+  const onlyRoles = search.positive.every(rule=>rule.id==='dentist_role' || roleFilters.some(([id])=>id===rule.id))
+  if (onlyRoles && area.roleSites > 1) {
+    const sites = area.matches.filter(f=>f.quality===area.best && (f.row.roleInfo?.rank ?? 0)>=2)
+    const title = sites.every(f=>f.row.roleInfo?.kind==='associate') ? 'associate' : 'dentist'
+    const fullTime = sites.filter(f=>f.row.roleInfo?.schedule==='Full-time').length
+    return number(sites.length)+' of '+qty(area.offices.length)+' mention '+title+' roles.'+
+      (fullTime===1 ? ' Start with the full-time role.' : fullTime>1 ? ' Full-time work is mentioned at '+number(fullTime)+'.' : ' Check each role directly.')
+  }
   if (search.positive.length) {
     const exact = area.matches.filter(f => f.exact === search.positive.length).length
     const leads = area.full - exact
@@ -26,15 +35,17 @@ export function whyArea(area: Result, p: Preferences, search: Search) {
     if (leads) reasons.push(qty(leads,'related lead'))
     if (n-area.full) reasons.push(qty(n-area.full,'partial match','partial matches'))
     return reasons.join(' · ') + ' among '+qty(area.offices.length)+'. ' +
-      (area.roles ? 'Check the dentist role.' : area.careers ? qty(area.careers,'careers page')+' to check.' : 'Ask about openings.')
+      (area.roles ? qty(area.roles,'role lead')+' to check.' : area.careers ? qty(area.careers,'careers page')+' to check.' : 'Ask about openings.')
   }
   const first = area.matches.find(f => f.role)
   if (first) {
     const job = first.row.work?.text || ''
-    if (/different unit|confirm the work location/i.test(job))
+    if (first.row.roleInfo?.mismatch)
       return 'A dentist posting points here, but its suite or ZIP differs. Verify the location first.'
-    if (/keeping applications/i.test(job))
+    if (first.row.roleInfo?.file)
       return 'One practice keeps dentist applications on file. There are '+qty(n-1,'other office')+' to try.'
+    if (first.row.roleInfo?.requirements)
+      return 'One site explains how dentists can apply. Ask whether this office is recruiting now.'
     const role = /part[ -]time/i.test(job) ? 'part-time' : /full[ -]time/i.test(job) ? 'full-time' :
       /associate dentist/i.test(job) ? 'associate' : 'dentist'
     if (area.careers > 1 && first.row.jobs) {
@@ -248,13 +259,18 @@ export function Results({zip}: {zip:string}) {
   if (active) return <><ChipBar/><DriveNotice/></>
   if (r) return <OneArea key={r.zip} r={r}/>
   const job = p.goal === 'job'
+  const roles = job ? q.matches.filter(f=>f.role).length : 0
   return <>
     <div className="of-feed-heading">
       <h1>{job ? 'Where to start' : 'Where to scout'}</h1>
       <button className="of-link of-compare-mobile" aria-label="Compare areas" onClick={()=>show('compare')}><Scale size={16}/><span>Compare</span></button>
       <button className="of-link" onClick={() => show('method')}><CircleHelp size={15}/>Why these?</button>
     </div>
-    {!preview && !p.home && !p.rules.length && <p className="of-intro">{job ? 'Job leads to check. Confirm openings directly.' :
+    {!!roles && <div className="of-intro of-role-link">
+      <button className="of-link" onClick={()=>show('roles')} aria-label="View dentist role leads">{qty(roles,'role lead')}<ChevronRight size={15}/></button>
+      <span>Confirm openings directly.</span>
+    </div>}
+    {!roles && !preview && !p.home && !p.rules.length && <p className="of-intro">{job ? 'No office-specific dentist roles found. Ask about openings.' :
       'Fewer listed offices per resident, checked across ZIP lines. Verify local competition before investing.'}</p>}
     <MapPreview/>
     <ChipBar/>

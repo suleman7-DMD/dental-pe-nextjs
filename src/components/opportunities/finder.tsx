@@ -20,7 +20,7 @@ import {FitSummary} from './office'
 import {Results} from './results'
 import {RegionMap} from './region-map'
 import {ColorSheet} from './map-keys'
-import {CompareSheet, MethodSheet, MenuSheet, OfficeSheet, PinSheet, SavedSheet, SearchSheet} from './sheets'
+import {CompareSheet, MethodSheet, MenuSheet, OfficeSheet, PinSheet, RoleSheet, SavedSheet, SearchSheet} from './sheets'
 
 function Brand() {
   return <Link href="/" className="of-brand" aria-label="Chicagoland Dental home">
@@ -259,6 +259,7 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
         {sheet==='pin' && <PinSheet ids={pins}/>}
         {sheet==='menu' && <MenuSheet/>}
         {sheet==='list' && <OfficeSheet/>}
+        {sheet==='roles' && <RoleSheet/>}
         {sheet==='compare' && <CompareSheet zip={zip}/>}
         {sheet==='colors' && <ColorSheet theme={theme} data={dots} choose={chooseTheme}/>}
         {sheet==='about' && <About data={data} close={close} review={()=>location.assign('/directory?tab=review')} refresh={retry} refreshing={refreshing}/>}

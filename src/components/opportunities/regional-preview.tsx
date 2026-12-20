@@ -47,8 +47,20 @@ export function RegionalPreview({data, search, supply, select, click, offline,ac
         bounds[0]=Math.min(x,bounds[0]);bounds[1]=Math.min(y,bounds[1])
         bounds[2]=Math.max(x,bounds[2]);bounds[3]=Math.max(y,bounds[3])
       }
-      const k=Math.min(w/(bounds[2]-bounds[0]), h*.74/(bounds[3]-bounds[1]))*.9
-      const origin=[(bounds[2]+bounds[0])/2,(bounds[3]+bounds[1])/2]
+      const base=center(home)
+      const compact=h<310
+      const focal=compact && !detail ? search.picks.flatMap(r=>center(r.zip) ? [center(r.zip)!] : []) : []
+      if (focal.length && base) focal.push(base)
+      // Use the same three centers, padding and maximum zoom as the
+      // interactive phone map so the first paint already explains the list.
+      if (focal.length) {
+        const lon=focal.map(p=>p[0]),lat=focal.map(p=>p[1])
+        bounds.splice(0,4,Math.min(...lon),Math.min(...lat),Math.max(...lon),Math.max(...lat))
+      }
+      const k=focal.length ? Math.min(512*2**8.65/360, Math.max(1,w-76)/(bounds[2]-bounds[0]),
+        Math.max(1,h-53)*.74/(bounds[3]-bounds[1])) :
+        Math.min(w/(bounds[2]-bounds[0]), h*.74/(bounds[3]-bounds[1]))*.9
+      const origin=[(bounds[2]+bounds[0])/2+(focal.length ? 10/k : 0),(bounds[3]+bounds[1])/2]
       const xy = ([lon,lat]:number[]) => ({x:w/2+(lon-origin[0])*k,y:h/2-(lat-origin[1])*k/.74})
       g.fillStyle='#e6efef';g.fillRect(0,0,w,h)
       const polygons=shapes?.features.filter(f => search.byZip.has(f.properties.zip)) || []
@@ -79,7 +91,6 @@ export function RegionalPreview({data, search, supply, select, click, offline,ac
       }
       const used:Box[]=[{left:w-50,top:0,width:50,height:46}]
       const labels:{zip:string;b:Box}[] = []
-      const base=center(home)
       if (base) {
         const {x,y}=xy(base)
         g.beginPath();g.arc(x,y,6,0,2*Math.PI);g.fillStyle='#604797';g.fill()
@@ -93,7 +104,7 @@ export function RegionalPreview({data, search, supply, select, click, offline,ac
         g.font='bold 12px system-ui'
         const label=(detail || !search.picks.length?'':i+1+'  ')+r.name.split(' / ')[0]
         const width=g.measureText(label).width+18
-        const b=placeTag(point,{width,height:29},{left:8,top:14,width:w-16,height:h-40},used)
+        const b=placeTag(point,{width,height:29},{left:8,top:compact?6:14,width:w-16,height:h-(compact?18:40)},used,compact)
         if (!b) continue
         g.beginPath();g.moveTo(point.x,point.y);g.lineTo(b.left+width/2,b.top+b.height/2)
         g.strokeStyle='#065b53';g.lineWidth=2;g.stroke()

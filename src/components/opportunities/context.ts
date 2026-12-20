@@ -7,7 +7,7 @@ import type {Index, Preferences, Search} from '@/lib/opportunities/recommend'
 import type {Journal, Screens} from './hooks'
 
 export type Editor = 'practice' | 'payment' | 'area' | 'drive'
-export type Sheet = Editor | 'method' | 'saved' | 'menu' | 'search' | 'pin' | 'about' | 'list' | 'colors' | 'compare'
+export type Sheet = Editor | 'method' | 'saved' | 'menu' | 'search' | 'pin' | 'about' | 'list' | 'colors' | 'compare' | 'roles'
 export interface FinderState {
   index: Index
   search: Search

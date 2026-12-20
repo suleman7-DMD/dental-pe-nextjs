@@ -3,6 +3,7 @@ import { building, safeWebsite } from '../directory/explore'
 import { mapIssue, type LiveOffice } from '../directory/live-directory'
 import { PLAN_TYPES, explicitSolo, planEvidence, type PlanIndex, type ProfileNote, type Scope } from '../directory/profiles'
 import { getOfficeCoordinates } from '../utils/directory-visibility'
+import { dentistRole, primaryRole, roleFilters, type Role } from './roles'
 
 export const practiceTypes = [
   ['independent', 'Independent', 'Only an explicit independence statement qualifies. Private or dentist ownership alone is a lead.'],
@@ -26,6 +27,7 @@ export const practiceTypes = [
   ['roster2', '2+ names on the office page', 'Includes possible visiting dentists. Shared group rosters do not qualify.'],
   ['roster4', '4+ names on the office page', 'Four or more names on one office page. Schedules and roles can differ.'],
   ['dentist_role', 'Dentist role mentioned', 'A dated reference to a dentist role. Confirm availability at this location.'],
+  ...roleFilters,
   ['jobs', 'Careers page', 'A place to check for openings. Some pages cover an entire group.'],
   ['operatories', 'Treatment rooms mentioned', 'Read the source to distinguish installed rooms from planned capacity. Neither establishes patient volume.'],
   ['workload', 'Workload mentioned', 'Check the period, unit and whether the number is observed or advertised.'],
@@ -80,6 +82,7 @@ export interface Prospect extends SearchRecord {
   facts: Map<string, Finding>
   contact?: ProfileNote
   work?: ProfileNote
+  roleInfo?: Role
   names: number
   shared: number
   sharedBuilding: number
@@ -90,14 +93,6 @@ export interface Prospect extends SearchRecord {
 const labels = new Map<string, string>([...practiceTypes, ...paymentTypes].map(([k, label]) => [k, label]))
 const paymentKeys = new Set<string>(paymentTypes.map(([id]) => id))
 const ownership = ['private','independent','family_owned','dentist_owned']
-// The earliest releases used careers/recruitment for multiple professions.
-// A general description of the clinical team is insufficient.
-function dentistRole(n: ProfileNote) {
-  return n.kind === 'work' && (n.tags.includes('dentist_role') ||
-    (n.tags.some(tag => tag === 'recruitment' || tag === 'careers') &&
-      /\b(?:associate|general) dentist (?:role|opportunit(?:y|ies)|position|requirements?)\b/i.test(n.text) &&
-      !/\b(?:no|without|not seeking) (?:an? )?(?:associate|general) dentist/i.test(n.text)))
-}
 function domain(p: LiveOffice) {
   const link = safeWebsite(p.website)
   return link ? new URL(link).hostname.replace(/^www\./, '') : undefined
@@ -108,6 +103,7 @@ function factsFor(entry: SearchRecord, plans: PlanIndex, shared: number) {
   const {office, name} = entry
   const profile = office.profile
   const notes = profile?.notes || []
+  const roleInfo = primaryRole(notes)
   function put(id: string, f: Finding) {
     // A direct, location-specific statement outranks a shared statement. No
     // number of weaker sources can upgrade an inference into a documented fact.
@@ -132,8 +128,14 @@ function factsFor(entry: SearchRecord, plans: PlanIndex, shared: number) {
       if (['medicaid','adult_medicaid','kids_medicaid'].some(has)) note('medicaid_mentioned', n)
       if (has('community')) note('community_clinic', n, 'Community services', true)
     }
-    if (dentistRole(n)) {
+    if (dentistRole(n) && (!officeScope || roleInfo?.source === n)) {
       note('dentist_role', n, 'Dentist role mentioned', !officeScope)
+      if (officeScope && roleInfo && !roleInfo.file) {
+        if (roleInfo.kind === 'associate') note('associate_role', n, 'Associate role')
+        if (roleInfo.kind === 'lead dentist') note('lead_role', n, 'Lead dentist role')
+        if (roleInfo.schedule === 'Full-time') note('full_time_role', n, 'Full-time role')
+        if (roleInfo.schedule === 'Part-time') note('part_time_role', n, 'Part-time role')
+      }
     }
     if (n.kind === 'work' || n.kind === 'facility') {
       for (const tag of ['operatories','workload']) if (has(tag)) note(tag,n,labels.get(tag),!officeScope)
@@ -240,7 +242,7 @@ function factsFor(entry: SearchRecord, plans: PlanIndex, shared: number) {
     put('plan_' + plan.product, {kind:'lead', scope:'office', label:plan.label + ' listing', url:plan.link, date:plan.date,
       detail:'A dentist appears at this contact in a plan directory. Ask about this product and location.'})
   }
-  return {facts, names}
+  return {facts, names, roleInfo}
 }
 
 /** One row per location, regardless of the number of dentists, sources or matches. */
@@ -257,12 +259,12 @@ export function prospects(offices: LiveOffice[], plans: PlanIndex = {}): Prospec
   return [...unique.values()].map(office => {
     const row = officeIndex(office, plans)
     const shared = domains.get(domain(office) || '')?.size || 0
-    const {facts, names} = factsFor(row, plans, shared)
+    const {facts, names, roleInfo} = factsFor(row, plans, shared)
     const xy = !mapIssue(office) && getOfficeCoordinates(office)
     const notes = office.profile?.notes ?? []
     return {...row, id:office.location_id!, zip:office.zip!, point:xy ? [xy.lon, xy.lat] : undefined, facts, names, shared,
       sharedBuilding:buildings.get(building(office)) ?? 1, contact:notes.find(n => n.kind === 'contact'),
-      work:notes.find(n => dentistRole(n) && n.scope === 'office') || notes.find(n => n.kind === 'work'), jobs:office.profile?.resources?.links.jobs,
+      roleInfo, work:roleInfo?.source || notes.find(n => n.kind === 'work'), jobs:office.profile?.resources?.links.jobs,
       strong:office.proof?.grade === 'direct' || office.proof?.grade === 'reviewed'}
   })
 }

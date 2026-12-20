@@ -44,7 +44,10 @@ async function run(browser,width) {
     await page.route('**/api/directory-live*',route=>{
       const file=route.request().url().includes('nearby=1')?'nearby':'core'
       const tag='"'+file+'-snapshot"'
-      if(route.request().headers()['if-none-match']===tag) return route.fulfill({status:304,headers:{etag:tag}})
+      // WebKit's route interception rejects all synthetic 3xx responses.
+      // Return the identical fixture on refresh there. Production uses HTTP.
+      if(browser.browserType().name()!=='webkit' && route.request().headers()['if-none-match']===tag)
+        return route.fulfill({status:304,headers:{etag:tag}})
       return route.fulfill({status:200,contentType:'application/json',headers:{etag:tag},body:readFileSync('../.work/next/fixtures/'+file+'.json')})
     })
   }
@@ -64,7 +67,7 @@ async function run(browser,width) {
     const seen=Date.now()-start
     const rect=await save.boundingBox()
     expect(rect.y+rect.height,'Save initially in view').toBeLessThanOrEqual(height)
-    await expect(page.getByText('Job leads to check. Confirm openings directly.')).toBeInViewport()
+    await expect(page.getByText('Confirm openings directly.',{exact:true})).toBeInViewport()
     const city=await title()
     const original=await office.locator('.of-name').innerText()
     if(width<700) await save.tap()
@@ -83,6 +86,33 @@ async function run(browser,width) {
     expect(primary.zip).toBe(await first.getAttribute('data-zip'))
     await check()
     await screenshot('saved-first')
+    await named('View dentist role leads')
+    await expect(dialog).toContainText('Confirm the opening and location')
+    const roleRows=dialog.locator('.of-office')
+    const roleCount=await roleRows.count()
+    expect(roleCount).toBeGreaterThan(0)
+    if(fixtures) expect(roleCount).toBe(7)
+    await expect(dialog.locator('.of-job-note')).toHaveCount(roleCount)
+    await expect(dialog.locator('.of-role-date')).toHaveCount(roleCount)
+    await dialog.getByRole('button',{name:/^Associate ·/}).click()
+    const associates=await roleRows.count()
+    expect(associates).toBeLessThanOrEqual(roleCount)
+    expect(associates).toBeGreaterThan(0)
+    await noOverflow('associate leads')
+    await screenshot('associate')
+    if(fixtures) {
+      expect(associates).toBe(4)
+      await expect(dialog).not.toContainText('keeping applications on file')
+    }
+    await named('Make this a must-have',dialog)
+    await dialog.waitFor({state:'hidden'})
+    await expect(page.locator('.of-chips')).toContainText('Must · Associate')
+    await expect(page.locator('.of-insight').first()).toContainText(associates+' fully documented')
+    await expect(office.locator('.of-reason')).toContainText(/associate role/i)
+    expect((await office.innerText()).match(/associate role/gi)).toHaveLength(1)
+    await named('Clear all')
+    await expect(office.locator('.of-name')).toHaveText(original)
+    console.log('ROLES',width,roleCount,'in results,',associates,'specific associate roles')
     await named('Office details',office)
     await expect(detail.getByRole('heading',{name:original,exact:true})).toBeVisible()
     const published=core.find(o=>o.location_id===new URL(page.url()).searchParams.get('office'))
