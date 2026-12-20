@@ -7,6 +7,7 @@ import {shortDate} from '@/lib/directory/edition'
 import {alternatives, defaults, withRule, type Fit, type Preferences, type Result, type Search} from '@/lib/opportunities/recommend'
 import {roleFilters} from '@/lib/opportunities/roles'
 import {useFinder} from './context'
+import {DailyLink} from '../jobs/dashboard'
 import {ChipBar} from './preferences'
 import {OfficeRow} from './office'
 
@@ -266,6 +267,7 @@ export function Results({zip}: {zip:string}) {
       <button className="of-link of-compare-mobile" aria-label="Compare areas" onClick={()=>show('compare')}><Scale size={16}/><span>Compare</span></button>
       <button className="of-link" onClick={() => show('method')}><CircleHelp size={15}/>Why these?</button>
     </div>
+    {job && <DailyLink/>}
     {!!roles && <div className="of-intro of-role-link">
       <button className="of-link" onClick={()=>show('roles')} aria-label="View dentist role leads">{qty(roles,'role lead')}<ChevronRight size={15}/></button>
       <span>Confirm openings directly.</span>

@@ -4,6 +4,7 @@ import {adSource} from '../directory/daily-jobs'
 import type {DirectorySnapshot} from '../directory/live-directory'
 import {active, decode, demand, packet, timestamp, type Packet, type Run} from './contract'
 import {differences, facts, positiveChange} from './facts'
+import {reconcile,safeEvent} from './corroboration'
 import {directoryIndex, linkedListings, overdue, sloop, totals, type Acceptance, type Activity,
   type Ad, type Citation, type Health, type JobsData, type Kind, type Listing, type Pair} from './public'
 
@@ -147,7 +148,7 @@ export async function apply(prior:Book|null,pub:Publication,directory:Directory,
     entries.set(ad.id,nextEntry(ad,entries.get(ad.id),run,used,!prior,legacy,events))
   }
   demand(!withheld || touched.size>0,'identity')
-  if(run.mode==='snapshot' && run.completeness==='complete') {
+  if(run.mode==='snapshot' && run.completeness==='complete' && !withheld) {
     const previous=(prior?.entries ?? []).filter(e=>active(e.ad.status))
     const unseen=previous.filter(e=>!touched.has(e.ad.id))
     // A truncated file must not take most of the map offline. A large real
@@ -175,9 +176,13 @@ function publicListing(e:Entry):Listing {
   return {ad,observedAt,statusAt,firstObserved,lastMaterialAt,lastActiveAt,campaigns,reposts}
 }
 export async function projection(book:Book,directory:Directory,health:Health,now=Date.now()):Promise<JobsData> {
-  const pairs:Pair[]=await linkedListings(book.entries.map(publicListing),directory.visible)
-  const allowed=new Map(pairs.map(p=>[p.listing.ad.id,p.listing.ad.binding]))
-  const events=book.events.filter(e=>allowed.get(e.job)===e.binding)
+  const pairs:Pair[]=(await linkedListings(book.entries.map(publicListing),directory.visible))
+    .map(p=>({...p,listing:reconcile(p.listing,p.office)}))
+  const allowed=new Map(pairs.map(p=>[p.listing.ad.id,p.listing.ad]))
+  const events=book.events.flatMap(e=>{
+    const ad=allowed.get(e.job)
+    return ad && ad.binding===e.binding?[safeEvent(e,ad)]:[]
+  })
   const receipt={...book.latest,sequence:book.sequence,highWater:book.highWater,newestResearch:book.newestResearch,
     lastComplete:book.lastComplete,health,stale:overdue(book.latest.run.researchAt,now),
     current:totals(pairs,nearbyZips(directory)),hidden:book.entries.length-pairs.length,restoredFrom:book.restoredFrom}

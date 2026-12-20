@@ -14,6 +14,12 @@ import {defaultTheme, mapData, type Theme} from '@/lib/opportunities/colors'
 import {OfficeDetail} from '../directory/office-detail'
 import {About} from '../directory/live-summary'
 import {FinderContext, type Editor, type Sheet} from './context'
+import {JobsProvider} from '../jobs/feed'
+import {useBoard} from '../jobs/use-board'
+import {Dashboard} from '../jobs/dashboard'
+import {JobFilters} from '../jobs/filters'
+import {jobMap} from '@/lib/jobs/map'
+import type {Flag} from '@/lib/jobs/board'
 import {useDrives, usePersonal, type Journal} from './hooks'
 import {PreferenceSheet, Tuning, editors} from './preferences'
 import {FitSummary} from './office'
@@ -87,7 +93,9 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
   const previous = useRef(zip)
   const {value,store} = journal
   const saved = value.prefs
-  const prefs = editor && draft ? draft : saved
+  const hiring=params.get('hiring')==='1'
+  const configured=editor && draft ? draft : saved
+  const prefs=useMemo(()=>hiring && configured.goal!=='job'?{...configured,goal:'job' as const}:configured,[configured,hiring])
   const directory = useMemo(()=>createIndex({visible:data.visible,zips:data.zips,plans:data.plans},prefs.nearby),
     [data.visible,data.zips,data.plans,prefs.nearby])
   const index = useMemo(()=>({...directory,handled:new Set(Object.keys(book.stages)
@@ -96,11 +104,13 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
   const screens = useDrives(index, homes, prefs.avoidTolls)
   const times = screens[prefs.home]?.times
   const base = useMemo(()=>recommend(index,prefs,times),[index,prefs,times])
-  const theme = (editor && draft ? undefined : choice) || defaultTheme(prefs)
+  const theme = hiring?'hiring':(editor && draft ? undefined : choice) || defaultTheme(prefs)
   const preview = theme.startsWith('fact_') ? index.byOption.get(theme.slice(5)) : undefined
   const search = useMemo(()=>preview ? recommend(index,previewRules(prefs,preview.id),times) : base,
     [index,prefs,times,preview,base])
-  const dots = useMemo(()=>mapData(theme,base,prefs), [theme,base,prefs])
+  const board=useBoard(base,prefs,book,hiring?zip:'')
+  const dots = useMemo(()=>hiring?jobMap(base,board.results,board.settings):mapData(theme,base,prefs),
+    [theme,base,prefs,hiring,board.results,board.settings])
   const current = office && data.visible.find(o=>o.location_id===office) || undefined
   const last = index.byId.get(resume)
   const savedCount = book.ids.size + value.areas.length + value.searches.length
@@ -179,11 +189,24 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
     setHover('')
     setTarget(prev=>({key:prev.key+1,id:''}))
     edit(undefined)
-    if (sheet && !zip && !office && !wide && history.state?.finderLayer==='sheet') history.back()
+    if (next.goal==='scout' && hiring) navigate({...clearOverlay,hiring:null,area:null,map:null})
+    else if (sheet && !zip && !office && !wide && history.state?.finderLayer==='sheet') history.back()
     else if (sheet || zip || office) navigate({...clearOverlay,area:null,map:null})
     scroll.current=0
     top()
-  },[store,sheet,zip,office,wide,top])
+  },[store,sheet,zip,office,wide,top,hiring])
+  function jobView(on:boolean,flag?:Flag) {
+    if(on && saved.goal!=='job') store({prefs:{...saved,goal:'job'}})
+    if(flag) board.change({flags:[flag],practice:'all',radius:0,minimum:0})
+    setTarget(prev=>({key:prev.key+1,id:''}))
+    color(undefined)
+    setHover('')
+    setResume('')
+    const next={...clearOverlay,hiring:on?'1':null,map:null,area:null}
+    if(!on && history.state?.finderLayer==='jobs' && !sheet && !zip && !wide) history.back()
+    else navigate(next,on?'jobs':undefined,!!sheet)
+    top()
+  }
   function saveArea(id:string) {
     const active=value.areas.includes(id)
     store({areas:active?value.areas.filter(a=>a!==id):[id,...value.areas]})
@@ -206,6 +229,8 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
   const date=data.edition?.asOf || ''
   const isJob=prefs.goal==='job'
   function chooseTheme(next?:Theme) {
+    if(next==='hiring') {jobView(true);return}
+    if(hiring) navigate({...clearOverlay,hiring:null})
     color(next)
     setHover('')
     setResume('')
@@ -214,9 +239,9 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
       top()
     }
   }
-  return <FinderContext.Provider value={{index,search,prefs,preview,endPreview:()=>chooseTheme(),journal,book,screens,date,selectArea,open,show,close,top,focus,
+  return <FinderContext.Provider value={{index,search,prefs,board,hiring,jobView,preview,endPreview:()=>chooseTheme(),journal,book,screens,date,selectArea,open,show,close,top,focus,
     setHover,hover,apply,saveArea,notify}}>
-    <div className="directory-app finder finder-ready" data-wide={wide} data-edition={data.edition?.revision}>
+    <div className="directory-app finder finder-ready" data-wide={wide} data-hiring={hiring} data-edition={data.edition?.revision}>
       <header className="of-header"><Brand/>
         <button type="button" className="of-search" aria-label="Search practices and areas" onClick={()=>show('search')}>
           <Search size={18}/><span>Search practices, cities or ZIPs</span><kbd>⌘ K</kbd></button>
@@ -231,7 +256,7 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
       </div>}
       <section className="of-toolbar" aria-label="Your search">
         <div className="of-goal" role="group" aria-label="Your goal">
-          <button type="button" aria-pressed={isJob} onClick={()=>{if (!isJob) apply({...prefs,goal:'job'})}}><BriefcaseBusiness size={17}/>Find a job</button>
+          <button type="button" aria-pressed={isJob} onClick={()=>{if(hiring) jobView(false);else if (!isJob) apply({...prefs,goal:'job'})}}><BriefcaseBusiness size={17}/>Find a job</button>
           <button type="button" aria-pressed={!isJob} onClick={()=>{if (isJob) apply({...prefs,goal:'scout'})}}><KeyRound size={17}/>Scout ownership</button>
         </div>
         <Tuning/>
@@ -239,11 +264,11 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
       </section>
       <main className="of-layout" ref={layout} onScroll={e=>{if (window.innerWidth<=800) remember(e.currentTarget.scrollTop)}}>
         <section ref={feed} aria-label="Recommendations" className="of-feed" onScroll={e=>{if (window.innerWidth>800) remember(e.currentTarget.scrollTop)}}>
-          {last && !zip && <div className="of-returning">
+          {last && !zip && !hiring && <div className="of-returning">
             <button onClick={()=>open(last.id)}>Resume · <strong>{last.name}</strong></button>
             <button onClick={()=>setResume('')} aria-label="Dismiss last visit"><X size={15}/></button>
           </div>}
-          <Results zip={zip}/>
+          {hiring?<Dashboard zip={zip}/>:<Results zip={zip}/>}
         </section>
         <RegionMap theme={theme} data={dots} zip={zip} wide={wide} toggle={toggle} click={click}
           selection={office} focusId={target.id} focusKey={target.key}/>
@@ -260,6 +285,7 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
         {sheet==='menu' && <MenuSheet/>}
         {sheet==='list' && <OfficeSheet/>}
         {sheet==='roles' && <RoleSheet/>}
+        {sheet==='job-filters' && <JobFilters/>}
         {sheet==='compare' && <CompareSheet zip={zip}/>}
         {sheet==='colors' && <ColorSheet theme={theme} data={dots} choose={chooseTheme}/>}
         {sheet==='about' && <About data={data} close={close} review={()=>location.assign('/directory?tab=review')} refresh={retry} refreshing={refreshing}/>}
@@ -277,7 +303,7 @@ function Finder() {
   const journal=usePersonal()
   const retry=()=>void live.refetch()
   if (!live.data || !journal.loaded) return <Waiting error={live.isError || live.stale} retry={retry}/>
-  return <Ready data={live.data} book={book} journal={journal} retry={retry} stale={live.stale} refreshing={live.isFetching}/>
+  return <JobsProvider offices={live.data.visible}><Ready data={live.data} book={book} journal={journal} retry={retry} stale={live.stale} refreshing={live.isFetching}/></JobsProvider>
 }
 
 export function OpportunityFinder() {

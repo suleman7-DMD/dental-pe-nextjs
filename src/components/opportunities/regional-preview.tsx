@@ -90,6 +90,8 @@ export function RegionalPreview({data, search, supply, select, click, offline,ac
         g.fillStyle=p.ring?'white':p.color;g.fill();g.strokeStyle=p.ring?p.color:'white';g.lineWidth=p.ring?1.6:.5;g.stroke()
       }
       const used:Box[]=[{left:w-50,top:0,width:50,height:46}]
+      const control=el.closest('.of-map')?.querySelector<HTMLElement>('.jc-map-action')
+      if(control?.offsetWidth) used.push({left:control.offsetLeft,top:0,width:control.offsetWidth+8,height:control.offsetTop+control.offsetHeight+6})
       const labels:{zip:string;b:Box}[] = []
       if (base) {
         const {x,y}=xy(base)

@@ -8,6 +8,7 @@ import { highlights, type Option, type SearchRecord, type SortBy } from '@/lib/d
 import { stages, type Shortlist, type Stage } from '@/lib/directory/shortlist'
 import type { LiveOffice } from '@/lib/directory/live-directory'
 import { EvidenceBadge } from './live-summary'
+import { JobBadge } from '../jobs/feed'
 
 export function Pagination({page,pages,onChange}: {page:number; pages:number; onChange:(page:number)=>void}) {
   if (pages <= 1) return null
@@ -62,6 +63,7 @@ export function OfficeList({rows,selected,book,open,map,asSaved,sort,reverse,cha
               if (e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || e.button !== 0) return
               e.preventDefault();open(id)
             }}>{name}</a>
+            <JobBadge id={id}/>
             {!!features.length && <span className="dir-highlights">{features.join(' · ')}</span>}
           </div>
           <div className="dir-address">{p.address}<span>{p.city}, IL {p.zip}</span></div>

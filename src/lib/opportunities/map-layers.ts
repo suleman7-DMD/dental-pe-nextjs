@@ -63,19 +63,19 @@ export function createLayers(map: MapLibre, data: MapData) {
     paint:{'text-color':'#143c47','text-halo-color':'white','text-halo-width':2}})
 }
 
-export function paintAreas(map:MapLibre, search:Search, supply:boolean, active:string) {
+export function paintAreas(map:MapLibre, search:Search, supply:boolean, active:string,jobs?:{zip:string;radius:number}) {
   const selected = active ? [active] : search.picks.map(r => r.zip)
   const emphasis:Expr = ['in',['get','zip'],['literal',selected]]
-  const scope:Expr = ['in',['get','zip'],['literal',search.results.map(r => r.zip)]]
+  const scope:Expr = ['in',['get','zip'],['literal',search.results.filter(r=>!jobs || r.matches.length).map(r => r.zip)]]
   map.setFilter(L.fill,scope)
   map.setFilter(L.line,scope)
   map.setFilter(L.selected,emphasis)
   const ring = supply && search.byZip.get(active)?.radius ? active : ''
-  map.getSource<GeoJSONSource>('study-radius')?.setData(circleShape(ring))
+  map.getSource<GeoJSONSource>('study-radius')?.setData(jobs?.radius?circleShape(jobs.zip,jobs.radius):circleShape(ring))
   map.setPaintProperty(L.selected,'line-width',active ? 2.4 : 1.6)
   map.setPaintProperty(L.fill,'fill-color', supply && search.results.length ?
     ['match',['get','zip'],...search.results.flatMap(r => [r.zip,areaColor(r)]),'#e4e6e2'] as unknown as Expr : '#008473')
-  map.setPaintProperty(L.fill,'fill-opacity', supply ? .56 : ['case',emphasis,.15,.006])
+  map.setPaintProperty(L.fill,'fill-opacity', supply ? .56 : ['case',emphasis,.15,jobs?.07:.006])
   map.setPaintProperty(L.line,'line-opacity',supply ? .45 : ['interpolate',['linear'],['zoom'],7,.04,10,.19,14,.35])
 }
 

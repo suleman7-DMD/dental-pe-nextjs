@@ -3,7 +3,7 @@ import type {Fit, Index, Preferences, Result, Search} from './recommend'
 import type {Finding} from './evidence'
 
 export const themes = {
-  job:'Job leads', fit:'My preferences', supply:'Local supply', team:'Practice type',
+  job:'Job leads', hiring:'Hiring Now', fit:'My preferences', supply:'Local supply', team:'Practice type',
   payment:'Insurance & fees', drive:'Drive limits', evidence:'Office evidence',
 }
 export type Theme = keyof typeof themes | `fact_${string}`

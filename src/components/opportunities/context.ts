@@ -5,10 +5,15 @@ import type {Shortlist} from '@/lib/directory/shortlist'
 import type {Criterion} from '@/lib/opportunities/evidence'
 import type {Index, Preferences, Search} from '@/lib/opportunities/recommend'
 import type {Journal, Screens} from './hooks'
+import type {Board} from '../jobs/use-board'
+import type {Flag} from '@/lib/jobs/board'
 
 export type Editor = 'practice' | 'payment' | 'area' | 'drive'
-export type Sheet = Editor | 'method' | 'saved' | 'menu' | 'search' | 'pin' | 'about' | 'list' | 'colors' | 'compare' | 'roles'
+export type Sheet = Editor | 'method' | 'saved' | 'menu' | 'search' | 'pin' | 'about' | 'list' | 'colors' | 'compare' | 'roles' | 'job-filters'
 export interface FinderState {
+  board: Board
+  hiring: boolean
+  jobView: (on:boolean,flag?:Flag) => void
   index: Index
   search: Search
   prefs: Preferences

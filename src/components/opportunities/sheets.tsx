@@ -11,7 +11,7 @@ import {stages} from '@/lib/directory/shortlist'
 import {normalize} from '@/lib/directory/contact'
 import {defaults, withRule, type Preferences, type Result} from '@/lib/opportunities/recommend'
 import {roleFilters} from '@/lib/opportunities/roles'
-import {DailyRoles} from '../directory/daily-roles'
+import {DailyLink} from '../jobs/dashboard'
 import {Panel} from '../directory/panel'
 import {StagePicker} from '../directory/office-list'
 import {MarketSources} from '../directory/live-summary'
@@ -75,8 +75,7 @@ export function PinSheet({ids}: {ids:string[]}) {
 }
 
 export function RoleSheet() {
-  const {search,prefs,close,apply,preview,open} = useFinder()
-  const offices=useMemo(()=>search.matches.map(f=>f.row.office),[search.matches])
+  const {search,prefs,close,apply,preview} = useFinder()
   const [choice,select] = useState('dentist_role')
   const roles = search.matches.filter(f=>f.role)
   const options = [['dentist_role','All'],...roleFilters].map(([id,label])=>({
@@ -86,7 +85,7 @@ export function RoleSheet() {
   const canNarrow = !preview && prefs.goal==='job' && current.rows.length>0 && !prefs.rules.some(r=>r.id===current.id && r.mode==='require')
   return <Panel title="Dentist role leads" close={close}>
     <div className="of-edit">
-      <DailyRoles offices={offices} open={open}/>
+      <DailyLink expanded/>
       <h3>Directory role mentions</h3>
       <p>One entry per office in your results. The source may still be online after hiring ends. Confirm the opening and location.</p>
       <div className="of-choices" aria-label="Role or schedule" role="group">

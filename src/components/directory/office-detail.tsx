@@ -11,7 +11,9 @@ import {
 } from '@/lib/directory/profiles'
 import { NOTE_KEY, type Shortlist } from '@/lib/directory/shortlist'
 import { number, type Market } from '@/lib/directory/markets'
-import {OfficeAds} from './daily-roles'
+import {OfficeHiring} from '../jobs/evidence'
+import {useOfficeJobs} from '../jobs/feed'
+import {sameAd} from '@/lib/jobs/corroboration'
 import { EvidenceBadge } from './live-summary'
 import { Panel } from './panel'
 import { BookmarkButton, StagePicker } from './office-list'
@@ -80,8 +82,9 @@ function Note({note:n}:{note:ProfileNote}) {
   </article>
 }
 
-function ProfileNotes({profile}: {profile:Profile}) {
-  const notes = (profile.notes ?? []).filter(n => n.kind !== 'contact')
+function ProfileNotes({profile,id}: {profile:Profile;id:string}) {
+  const {pairs}=useOfficeJobs(id)
+  const notes = (profile.notes ?? []).filter(n => n.kind !== 'contact' && !pairs.some(p=>sameAd(n,p.listing.ad)))
   const order = Object.keys(TOPICS)
   notes.sort((a,b) => order.indexOf(a.kind)-order.indexOf(b.kind))
   if (!notes.length && !profile.paymentConflict) return null
@@ -173,7 +176,7 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
           }}>{copied ? <Check/> : <Clipboard/>}{copied || 'Copy link'}</button>
         </div>
       </section>
-      <OfficeAds office={office}/>
+      <OfficeHiring office={office}/>
       {summary}
       {book.ids.has(id) && <section className="dir-section dir-private">
         <div className="dir-section-title"><h3>Job search</h3><StagePicker book={book} id={id}/></div>
@@ -186,7 +189,7 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
         {profile?.resources?.links.jobs && <p className="dir-help">A careers page can cover several locations. Check for current openings.</p>}
       </section>}
       {profile && <>
-        <ProfileNotes profile={profile}/>
+        <ProfileNotes profile={profile} id={id}/>
         {!!profile.planStatements?.length && <section className="dir-section">
           <h3>Office statements about specific plans</h3>
           {profile.planStatements.map(f => <article key={f.product} className="dir-note">

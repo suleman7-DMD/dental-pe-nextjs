@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ArrowDownUp, Bookmark, ChevronDown, Download, MapPin, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useLiveDirectory } from '@/lib/hooks/use-live-directory'
@@ -15,6 +16,7 @@ import { useShortlist, stages } from '@/lib/directory/shortlist'
 import { About } from './live-summary'
 import { OfficeList } from './office-list'
 import { OfficeDetail } from './office-detail'
+import { JobsProvider } from '../jobs/feed'
 import { FilterPanel, type Filters } from './filters'
 import { Navigation, path, update, type View } from './navigation'
 
@@ -131,7 +133,7 @@ function Workspace() {
   const visibleZips = new Set(rows.map(r => r.office.zip)).size
   const date = data?.edition?.asOf || ''
   const about = params.get('about')==='1'
-  return <div className={'directory-app'+(map ? ' is-map' : '')}>
+  return <JobsProvider offices={data?.visible}><div className={'directory-app'+(map ? ' is-map' : '')}>
     <Navigation saved={activeSaved.length} view={view} go={go} about={() => update({about:'1'})}/>
     <main id="workspace" className="dir-main" key={view}>
       {live.stale && <div role="alert" className="dir-alert">
@@ -154,7 +156,7 @@ function Workspace() {
         : <>
           <div className={map ? 'dir-map-toolbar' : 'dir-wrap dir-list-wrap'}>
             {!map && <header className="dir-title">
-              <div><h1>{title}</h1><p>{saved ? 'Your job search and notes stay in this browser.' : 'General dentistry across Chicagoland'}</p></div>
+              <div><h1>{title}</h1><p>{saved ? 'Your job search and notes stay in this browser.' : 'General dentistry across Chicagoland'} · <Link className="jc-inline" href="/?hiring=1">Daily Job Checks</Link></p></div>
               <div className="dir-actions">
                 <button type="button" className="dir-sync" aria-label="Refresh directory" title="Check for new data" disabled={live.isFetching} onClick={() => void live.refetch()}>
                   <RefreshCw className={live.isFetching ? 'animate-spin' : ''}/>{shortDate(date)}
@@ -227,7 +229,7 @@ function Workspace() {
       initial={{selection,city,zip,nearby:expanded}} close={() => show('')} apply={apply}/>}
     {officeId && data && <OfficeDetail key={officeId} office={office} offices={data.visible} book={book} plans={data.plans || {}}
       market={allMarkets.find(m => m.zip===office?.zip)} close={close} open={open} map={toMap} area={seeArea}/>}
-  </div>
+  </div></JobsProvider>
 }
 
 export function DirectoryWorkspace() {

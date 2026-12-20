@@ -12,7 +12,7 @@ export function Legend({theme, data}: {theme:Theme; data:MapData}) {
   const {index,show} = useFinder()
   const supply = theme==='supply'
   const swatches = supply ? supplyLegend : data.legend
-  return <button className="of-legend" data-detail={theme.startsWith('fact_')} aria-label="Change map colors" onClick={() => show('colors')}>
+  return <button className="of-legend" data-detail={theme.startsWith('fact_')} aria-label={theme==='hiring'?'Filter Hiring Now':'Change map colors'} onClick={() => show(theme==='hiring'?'job-filters':'colors')}>
     <span className="of-legend-label">{supply ? 'Residents per office' : themeTitle(theme,index)} <ChevronDown size={15}/></span>
     <span className="of-swatches">{swatches.map(k => <span key={k.label}>
       <i style={{background:k.ring?'white':k.color,borderColor:k.color}} className={supply?'is-area':''}/>{k.label}</span>)}</span><ChevronDown className="of-swatches-arrow" size={13}/>
@@ -26,7 +26,7 @@ function Swatch({k}:{k:Key}) {
 export function ColorSheet({theme, choose, data}: {theme:Theme;choose:(t:Theme)=>void;data:MapData}) {
   const {index,prefs,close} = useFinder()
   const [query,set] = useState('')
-  const select = (id: Theme) => {choose(id);close()}
+  const select = (id: Theme) => {choose(id);if(id!=='hiring') close()}
   const options = index.options.filter(o => normalize(o.label).includes(normalize(query)))
   return <Panel title="Color the map" close={close}>
     <div className="of-edit">

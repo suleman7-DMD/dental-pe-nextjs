@@ -11,13 +11,13 @@ interface Place {
 
 export const places: Record<string, Place> = geo
 export const radiusMiles = 4
-export function circleShape(zip: string): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
+export function circleShape(zip: string,miles=radiusMiles): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
   const point = center(zip)
   const features: GeoJSON.Feature<GeoJSON.Polygon>[] = []
   if (point) {
     const ring = Array.from({length:96},(_,i)=>{
       const theta = 2*Math.PI*i/96
-      return [point[0]+radiusMiles*Math.cos(theta)/51.47, point[1]+radiusMiles*Math.sin(theta)/69.05]
+      return [point[0]+miles*Math.cos(theta)/51.47, point[1]+miles*Math.sin(theta)/69.05]
     })
     ring.push(ring[0])
     features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[ring]}, properties:{zip}})

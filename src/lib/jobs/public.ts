@@ -67,7 +67,7 @@ export function sourceLink(s:Citation,p:LiveOffice) {
   const jobNote=p.profile?.notes?.find(n=>n.kind==='work' && s.key.includes('-') &&
     n.link.includes(s.key.slice(s.key.indexOf('-')+1)))?.link
   const adUrl=url || (s.key.startsWith('indeed-')?'https://www.indeed.com/viewjob?jk='+s.key.slice(7):safeWebsite(jobNote))
-  const careers=officeUrl(p,'careers')
+  const careers=officeUrl(p,'careers') || safeWebsite(p.profile?.notes?.find(n=>n.kind==='work' && n.tags.includes('careers') && !n.tags.includes('dentist_role'))?.link)
   return {name,href:adUrl || (s.officeLink && officeUrl(p,s.officeLink)) || careers || officeUrl(p,'website'),
     label:adUrl?'View source':s.officeLink==='work'?'Office source':s.officeLink==='website'?'Office website':careers?'Careers page':'Office website'}
 }

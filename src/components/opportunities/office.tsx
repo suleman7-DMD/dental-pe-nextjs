@@ -9,6 +9,8 @@ import {estimated, geoLabel, officeLink, shortDate} from '@/lib/directory/editio
 import {safeWebsite} from '@/lib/directory/contact'
 import {stages} from '@/lib/directory/shortlist'
 import {useFinder} from './context'
+import {JobBadge,useOfficeJobs} from '../jobs/feed'
+import {sameAd} from '@/lib/jobs/corroboration'
 
 export function driveLabel(pair: RoadPair | undefined) {
   if (!pair) return 'No road estimate'
@@ -83,6 +85,7 @@ export function OfficeRow({fit:f, primary=false, showCity=false, showRole=false}
         <a href={officeLink(row.office)} className="of-name" onClick={e => {
           if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {e.preventDefault();open(row.id)}
         }}>{row.name}</a>
+        {prefs.goal==='job' && <JobBadge id={row.id}/>}
         {(primary || showCity) && <p className="of-address">{row.office.address}{showCity && ' · '+row.office.city+' '+row.zip}</p>}
         {saved && stage && stage!=='interested' && <p className="of-status">{stages[stage]}</p>}
       </div>
@@ -125,16 +128,18 @@ function followUp(f: Fit, prefs: Preferences) {
 
 export function FitSummary({row}: {row:Prospect}) {
   const {index,prefs,search,screens,preview} = useFinder()
+  const {current,pairs}=useOfficeJobs(row.id)
   const checks = preview && !prefs.rules.some(r=>r.id===preview.id) ? previewRules(prefs,preview.id) : prefs
   const fit = search.byId.get(row.id)
   if (!fit) return null
   const step = nextStep(fit,prefs)
   return <section className="dir-section of-fit">
     <h3>{prefs.goal === 'job' ? 'What to ask' : 'What to investigate'}</h3>
-    <p>{followUp(fit,checks)}</p>
+    <p>{current.length && prefs.goal==='job' ?
+      'Is this role still open at this location? Could I start in summer 2027, and who would mentor me on my scheduled days?':followUp(fit,checks)}</p>
     {fit.excluded && <p className="of-caution">{fit.excluded}</p>}
-    {row.work && <p>{row.work.text}</p>}
-    {step && !step.url.startsWith('tel:') && <a className="of-link" target="_blank" rel="noreferrer" href={step.url}>
+    {row.work && !pairs.some(p=>sameAd(row.work!,p.listing.ad)) && <p>{row.work.text}</p>}
+    {step && !step.url.startsWith('tel:') && !(row.work && pairs.some(p=>sameAd(row.work!,p.listing.ad))) && <a className="of-link" target="_blank" rel="noreferrer" href={step.url}>
       {step.text}{prefs.goal==='job' && fit.role && row.work ? ' · Checked ' + shortDate(row.work.date) : ''}<ArrowUpRight size={15}/>
     </a>}
     {prefs.home && prefs.homes.map(zip => {

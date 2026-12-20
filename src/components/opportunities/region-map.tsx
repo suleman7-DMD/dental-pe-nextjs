@@ -3,7 +3,8 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import type {Map as MapLibre, MapMouseEvent, GeoJSONSource} from 'maplibre-gl'
-import {ArrowLeft, Expand, Home, LocateFixed, Minus, Plus, Shrink} from 'lucide-react'
+import {ArrowLeft, BriefcaseBusiness, Expand, Home, LocateFixed, Minus, Plus, Shrink, SlidersHorizontal} from 'lucide-react'
+import {jobGeography} from '@/lib/jobs/map'
 import {loadBasemap} from '@/lib/maps/basemap'
 import {center, circleShape} from '@/lib/opportunities/geography'
 import type {MapData, Theme} from '@/lib/opportunities/colors'
@@ -42,28 +43,34 @@ function configureGestures(map:MapLibre,wide:boolean) {
   }
 }
 function fit(map:MapLibre, zip:string, focus:string, animated:boolean, ctx:ReturnType<typeof useFinder>, supply:boolean, region=false) {
-  const {index,search,prefs}=ctx
+  const {index,search,prefs,hiring,board}=ctx
   const area=index.byZip.get(zip)
   const point=index.byId.get(focus)?.point
   const duration=animated ? transition() : 0
   if (point) {map.easeTo({center:point,zoom:15.6,duration});return}
   const box=map.getContainer()
   const small=box.clientHeight<310
-  const padding=small ? {left:28,right:48,bottom:27,top:26} :
+  const padding=small && hiring ? {left:20,right:30,bottom:12,top:12} : small ? {left:28,right:48,bottom:27,top:26} :
     {left:Math.min(72,box.clientWidth/9),right:Math.min(74,box.clientWidth/8),top:50,bottom:44}
   const home=center(prefs.home)
+  const jobPoints=hiring ? [...board.results.offices.values()].flatMap(rows=>rows[0].fit.row.point?[rows[0].fit.row.point]:[]) : []
   const xy:number[][] = area ? area.offices.flatMap(row => row.point ? [row.point] : []) :
-    !region && small && search.picks.length ? search.picks.flatMap(r=>center(r.zip)?[center(r.zip)!]:[]) :
+    !region && jobPoints.length ? jobPoints :
+    !region && !hiring && small && search.picks.length ? search.picks.flatMap(r=>center(r.zip)?[center(r.zip)!]:[]) :
     !region && search.matches.length && (home || prefs.rules.length || prefs.setting !== 'all' || prefs.minIncome || prefs.maxIncome)
       ? search.matches.flatMap(({row})=>row.point?[row.point]:[]) : index.rows.flatMap(row => row.point ? [row.point] : [])
   if (home && !area) xy.push(home)
+  if (hiring && !region && !area && board.settings.radius) {
+    const ring=circleShape(board.settings.centerZip||prefs.home,board.settings.radius).features[0]
+    if(ring) xy.push(...ring.geometry.coordinates[0])
+  }
   if (area && supply && search.byZip.get(area.zip)?.radius) xy.push(...circleShape(area.zip).features[0].geometry.coordinates[0])
   const b=area?.market.bounds
   if (b) xy.push([b[0],b[1]],[b[2],b[3]])
   if (!xy.length) return
   const lon=xy.map(p=>p[0]),lat=xy.map(p=>p[1])
   const west=Math.min(...lon),east=Math.max(...lon),south=Math.min(...lat),north=Math.max(...lat)
-  if (west===east && north===south) {map.easeTo({center:[west,north],zoom:area?12:8.7,duration});return}
+  if (west===east && north===south) {map.easeTo({center:[west,north],zoom:area||hiring?12:8.7,duration});return}
   map.fitBounds([[west,south],[east,north]],{padding,maxZoom:area?14:small?8.65:10,duration})
 }
 
@@ -77,6 +84,8 @@ function Tags({map, tags, pick, active, highlighted}: {map:MapLibre; tags:Tag[];
       const boxes:Box[]=small ? [{left:w-50,top:0,width:50,height:46}] :
         [{left:w-66,top:0,width:66,height:205},{left:0,top:h-105,width:Math.min(520,w),height:105}]
       if (node.closest('[data-wide=true]')) boxes.push({left:0,top:0,width:116,height:64})
+      const action=node.closest('.of-map')?.querySelector<HTMLElement>('.jc-map-action')
+      if (action?.offsetWidth) boxes.push({left:action.offsetLeft,top:0,width:action.offsetWidth+8,height:action.offsetTop+action.offsetHeight+6})
       const bounds={left:8,top:small?6:12,width:w-16,height:h-(small ? 24 : 50)}
       const anchors=tags.map(t=>map.project(t.point))
       const obstacles=anchors.map(p=>({left:p.x-5,top:p.y-5,width:10,height:10}))
@@ -123,8 +132,12 @@ function Tags({map, tags, pick, active, highlighted}: {map:MapLibre; tags:Tag[];
 export function RegionMap(props: Props) {
   const {theme,data,zip,wide,toggle,focusId,focusKey,selection,click}=props
   const ctx=useFinder()
-  const {search,index,hover,prefs,book,selectArea,show}=ctx
+  const {search:base,index,hover,prefs,book,selectArea,show,hiring,board,jobView}=ctx
+  const search=useMemo(()=>hiring?jobGeography(base,board.results):base,[base,hiring,board.results])
+  const radius=hiring?board.settings.radius:0
+  const origin=hiring?board.settings.centerZip || prefs.home:prefs.home
   const [map,setMap]=useState<MapLibre>()
+  const [paintedTheme,painted]=useState<Theme>()
   const [failed,fail]=useState(false)
   const [reduced,reduce]=useState(false)
   const [hoverInfo,describe]=useState<Hover>()
@@ -234,7 +247,7 @@ export function RegionMap(props: Props) {
     const timeout=setTimeout(()=>{if (!cancelled && !instance?.getLayer(L.dot)) fail(true)},11000)
     return ()=>{cancelled=true;clearTimeout(timeout);observer?.disconnect();instance?.remove()}
   },[])
-  const frame = search.picks.map(r=>r.zip).join(',') + ':' + prefs.home + ':' + (theme==='supply')
+  const frame = (hiring?'jobs-'+[...board.results.offices.keys()].sort().join(',')+radius+origin:search.picks.map(r=>r.zip).join(',')) + ':' + prefs.home + ':' + (theme==='supply')
   useEffect(()=>{
     if (!map) return
     configureGestures(map,wide)
@@ -244,11 +257,19 @@ export function RegionMap(props: Props) {
   },[map,wide,zip,focusId,focusKey,frame])
   useEffect(()=>{
     if (!map) return
-    ;(map.getSource('office-points') as GeoJSONSource).setData(data.dots)
-  },[map,data])
+    const points=map.getSource('office-points') as GeoJSONSource
+    const done=()=>{
+      if(!map.isSourceLoaded('office-points')) return
+      map.off('render',done)
+      painted(theme)
+    }
+    points.setData(data.dots)
+    map.on('render',done)
+    return ()=>{map.off('render',done)}
+  },[map,data,theme])
   useEffect(()=>{
-    if (map) paintAreas(map,search,theme==='supply',zip)
-  },[map,search,theme,zip])
+    if (map) paintAreas(map,search,theme==='supply',zip,hiring?{zip:origin,radius}:undefined)
+  },[map,search,theme,zip,hiring,radius,origin])
   useEffect(()=>{
     if (map) map.setFilter(L.saved,['in',['get','id'],['literal',[...book.ids]]])
   },[map,book.ids])
@@ -262,10 +283,10 @@ export function RegionMap(props: Props) {
   const office=info && search.byId.get(info.id)
   const area=info && search.byZip.get(info.id)
   const reset=()=>{if (map) fit(map,'','',true,ctx,theme==='supply',true)}
-  return <section className="of-map" aria-label="Opportunity map" data-loaded={!!map} data-mapped-count={data.dots.features.length}>
+  return <section className="of-map" aria-label="Opportunity map" data-loaded={!!map} data-mapped-count={data.dots.features.length} data-theme={theme}>
     <div ref={host} className="of-map-host"/>
-    {!map && <RegionalPreview active={zip} home={prefs.home} offline={failed} supply={theme==='supply'} data={data} search={search} click={click} select={selectArea}/>}
-    {map && <Tags map={map} tags={tags} pick={pick} active={zip} highlighted={index.byZip.has(hover)?hover:''}/>}
+    {(!map || paintedTheme!==theme) && <RegionalPreview active={zip} home={prefs.home} offline={failed} supply={theme==='supply'} data={data} search={search} click={click} select={selectArea}/>}
+    {map && paintedTheme===theme && <Tags map={map} tags={tags} pick={pick} active={zip} highlighted={index.byZip.has(hover)?hover:''}/>}
     {map && reduced && <span className="of-reduced">Street detail limited</span>}
     {theme==='supply' && zip && search.byZip.get(zip)?.radius && <span className="of-radius">4-mile circle</span>}
     <div className="of-map-tools">
@@ -279,13 +300,17 @@ export function RegionMap(props: Props) {
       </>}
     </div>
     {wide && <button className="of-map-return" onClick={toggle}><ArrowLeft size={16}/>Results</button>}
+    {prefs.goal==='job' && <button className="jc-map-action" aria-label={hiring?'Refine hiring map':'Hiring Now'}
+      onClick={()=>hiring?show('job-filters'):jobView(true)}>
+      {hiring?<SlidersHorizontal size={15}/>:<BriefcaseBusiness size={15}/>} Hiring Now{hiring && ' · '+board.results.offices.size}
+    </button>}
     <Legend theme={theme} data={data}/>
     {info && map && <div className="of-map-tooltip" style={{left:Math.max(5,Math.min(map.getContainer().clientWidth-255,info.x-125)),
       top:info.y>145?info.y-16:info.y+18,transform:info.y>145?'translateY(-100%)':undefined}}>
       {office && <><small>{info.value}{estimated(office.row.office) ? ' · Estimated pin' : ''}</small><strong>{office.row.name}</strong>
         <span>{office.row.office.address} · {office.row.zip}</span>
         <span>{office.drive ? driveLabel(office.drive) : officeReason(office,prefs)}</span></>}
-      {area && <><strong>{area.name} · {area.zip}</strong><span>{area.matches.length} matches · {area.offices.length} listed</span>
+      {area && <><strong>{area.name} · {area.zip}</strong><span>{area.matches.length} {hiring?'with ads':'matches'} · {area.offices.length} listed</span>
         <span>{area.market.residents ? number(area.market.residents)+' residents per office' : 'Supply unknown'}</span></>}
     </div>}
     <p className="sr-only">{number(data.dots.features.length)} mapped offices. {data.missing} unmapped. {data.hint}</p>
