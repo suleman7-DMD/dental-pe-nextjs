@@ -32,6 +32,17 @@ const office = {
 } as LiveOffice
 
 describe('time-limited public profiles',() => {
+  it('keeps contact cautions specific to the reviewed location and includes them in the CSV',() => {
+    const warning:ProfileNote = {...note,kind:'contact',tags:['confirm_suite'],scope:'office',text:'Call about Suite B.'}
+    const read = (n:ProfileNote) => activeProfile({notes:[n]},plans,today,site)
+    expect(read({...warning,scope:'practice'})).toBeUndefined()
+    expect(read({...warning,method:'website'})).toBeUndefined()
+    expect(read({...warning,date:'2024-12-20'})).toBeUndefined()
+    const row = {...office,profile:read(warning)}
+    expect(officeCsv([row],today,plans)).toContain('Confirm before visiting')
+    expect(officeCsv([row],today,plans)).toContain(warning.text)
+  })
+
   it('hides contradictory payer claims from display, filtering and exports',() => {
     expect(office.profile?.paymentConflict).toBe(true)
     expect(office.profile?.listings?.map(n=>n.ref)).toEqual(['one','four'])

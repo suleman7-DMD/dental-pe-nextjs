@@ -80,7 +80,7 @@ function Note({note:n}:{note:ProfileNote}) {
 }
 
 function ProfileNotes({profile}: {profile:Profile}) {
-  const notes = [...(profile.notes ?? [])]
+  const notes = (profile.notes ?? []).filter(n => n.kind !== 'contact')
   const order = Object.keys(TOPICS)
   notes.sort((a,b) => order.indexOf(a.kind)-order.indexOf(b.kind))
   if (!notes.length) return null
@@ -145,6 +145,7 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
   const address = building(office)
   const neighbors = offices.filter(p => p.location_id!==id && building(p)===address)
   const profile = office.profile
+  const caution = profile?.notes?.find(n => n.kind === 'contact')
   const website = safeWebsite(office.website)
   const resources = Object.entries(profile?.resources?.links || {}).filter(([,url]) => url !== website)
   return <Panel title="Office" close={close} heading={<EvidenceBadge grade={office.proof.grade}/>}
@@ -153,6 +154,10 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
       <section className="dir-section dir-contact">
         <h2>{name}</h2>
         <p>{office.address}<br/>{office.city}, IL {office.zip}</p>
+        {caution && <div className="dir-warning">
+          <strong>{TOPICS.contact}</strong> · {caution.text}{' '}
+          <a className="underline" href={caution.link} target="_blank" rel="noreferrer">Source · {shortDate(caution.date)}</a>
+        </div>}
         <div className="dir-actions">
           {office.phone && <a className="dir-button strong" href={'tel:'+office.phone.replace(/\D/g,'')}><Phone/>{office.phone}</a>}
           {website && <a href={website} target="_blank" rel="noreferrer" className="dir-button"><Globe2/>Website</a>}

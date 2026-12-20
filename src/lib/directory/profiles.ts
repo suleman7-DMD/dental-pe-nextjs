@@ -1,6 +1,7 @@
 import { safeWebsite } from './contact'
 
 export const TOPICS = {
+  contact: 'Confirm before visiting',
   payment: 'Insurance & fees',
   access: 'Payment options',
   team: 'Practice type',
@@ -72,6 +73,7 @@ export function profileSignals(profile?: Profile) {
 }
 
 const TTL: Record<Topic,number> = {
+  contact:365,
   payment:120, access:180, care:90, work:60, hours:120, history:730,
   facility:730, affiliation:180, team:365, language:365, technology:365,
 }
@@ -108,6 +110,7 @@ export function currentPlans(input: PlanIndex = {}, today: string) {
 function publicNote(n: ProfileNote, today: string, website?: string | null) {
   const { kind, tags, scope, text, date, link, method } = n
   if (!Object.hasOwn(TOPICS,kind) || !['office','practice'].includes(scope) ||
+    (kind === 'contact' && (scope !== 'office' || method !== undefined)) ||
     !Array.isArray(tags) || !tags.length || !tags.every(t => typeof t === 'string' && /^[a-z_]{1,32}$/.test(t)) ||
     typeof text !== 'string' || !text.trim() || text.length > 360 || /https?:\/\/|[<>@]/i.test(text) ||
     (method !== undefined && (method !== 'website' || scope !== 'office' || !sameSite(link,website))) ||
