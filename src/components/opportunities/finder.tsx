@@ -2,7 +2,8 @@
 
 import {Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useSearchParams} from 'next/navigation'
-import {Bookmark, BriefcaseBusiness, Check, KeyRound, Menu, RotateCw, Search, X} from 'lucide-react'
+import dynamic from 'next/dynamic'
+import {Bookmark, BriefcaseBusiness, Check, Compass, KeyRound, Menu, RotateCw, Search, X} from 'lucide-react'
 import {useLiveDirectory} from '@/lib/hooks/use-live-directory'
 import {useShortlist, type Shortlist} from '@/lib/directory/shortlist'
 import {markets} from '@/lib/directory/markets'
@@ -27,6 +28,8 @@ import {Results} from './results'
 import {RegionMap} from './region-map'
 import {ColorSheet} from './map-keys'
 import {CompareSheet, MethodSheet, MenuSheet, OfficeSheet, PinSheet, RoleSheet, SavedSheet, SearchSheet} from './sheets'
+
+const Explore=dynamic(()=>import('../explore/explore'),{ssr:false,loading:()=><div className="of-loading" role="status"><span/>Opening the map…</div>})
 
 function Waiting({error,retry}: {error?:boolean;retry?:()=>void}) {
   return <div className="directory-app finder">
@@ -64,9 +67,10 @@ interface Props {
 }
 function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const params = useSearchParams()
-  const wide = params.get('map') === '1'
+  const exploring = params.get('explore') === '1'
+  const wide = !exploring && params.get('map') === '1'
   const office = params.get('office') || ''
-  const zip = params.get('area') || ''
+  const zip = exploring ? '' : params.get('area') || ''
   const sheet = params.get('sheet') as Sheet | null
   const editor = sheet && Object.hasOwn(editors,sheet) ? sheet as Editor : null
   const [draft,edit] = useState<Preferences>()
@@ -74,7 +78,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const [hover,setHover] = useState('')
   const [pins,setPins] = useState<string[]>([])
   const [choice,color] = useState<Theme>()
-  const [target,setTarget] = useState<{id:string;key:number;job?:string}>({id:'',key:0})
+  const [target,setTarget] = useState<{id:string;key:number;job?:string;zip?:string}>({id:'',key:0})
   const [resume,setResume] = useState(journal.value.recent)
   const [role,setRole] = useState<{office:string;job:string}>()
   const feed = useRef<HTMLElement>(null)
@@ -83,14 +87,15 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const previous = useRef(zip)
   const {value,store} = journal
   const saved = value.prefs
-  const hiring=params.get('hiring')==='1'
+  const hiring=!exploring && params.get('hiring')==='1'
   const configured=editor && draft ? draft : saved
   const prefs=useMemo(()=>hiring && configured.goal!=='job'?{...configured,goal:'job' as const}:configured,[configured,hiring])
-  const directory = useMemo(()=>createIndex({visible:data.visible,zips:data.zips,plans:data.plans},prefs.nearby),
-    [data.visible,data.zips,data.plans,prefs.nearby])
+  const includeNearby=exploring || prefs.nearby
+  const directory = useMemo(()=>createIndex({visible:data.visible,zips:data.zips,plans:data.plans},includeNearby),
+    [data.visible,data.zips,data.plans,includeNearby])
   const index = useMemo(()=>({...directory,handled:new Set(Object.keys(sourceBook.stages)
     .filter(id=>directory.byId.has(id) && sourceBook.stages[id]!=='interested'))}),[directory,sourceBook.stages])
-  const homes = prefs.home || editor === 'drive' ? prefs.homes : []
+  const homes = (!exploring && prefs.home) || editor === 'drive' ? prefs.homes : []
   const screens = useDrives(index, homes, prefs.avoidTolls)
   const times = screens[prefs.home]?.times
   const base = useMemo(()=>recommend(index,prefs,times),[index,prefs,times])
@@ -154,11 +159,16 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const focus=useCallback((id:string,job?:string)=>{
     if (!index.byId.has(id) && data.visible.some(o=>o.location_id===id)) store({prefs:{...saved,nearby:true}})
     setTarget(prev=>({key:prev.key+1,id,job}))
-    navigate({...clearOverlay,map:window.innerWidth<=800?'1':new URLSearchParams(location.search).get('map')})
+    navigate(exploring?clearOverlay:{...clearOverlay,map:window.innerWidth<=800?'1':new URLSearchParams(location.search).get('map')})
     top()
-  },[top,data.visible,index,saved,store])
+  },[top,data.visible,index,saved,store,exploring])
   const selectArea=useCallback((areaZip:string)=>{
     setHover('')
+    if(exploring) {
+      setTarget(prev=>({key:prev.key+1,id:'',zip:areaZip}))
+      navigate(clearOverlay)
+      return
+    }
     setTarget(prev=>({key:prev.key+1,id:''}))
     if (!areaZip) {
       if (history.state?.finderLayer === 'area') history.back()
@@ -171,7 +181,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     if (zip || sheet || office || wide) navigate(changes)
     else navigate(changes,'area')
     top()
-  },[index,data.zips,store,saved,zip,sheet,office,wide,top])
+  },[index,data.zips,store,saved,zip,sheet,office,wide,top,exploring])
   const click=useCallback((ids:string[])=>{
     if (ids.length===1) open(ids[0])
     else if (ids.length) {setPins(ids);show('pin')}
@@ -196,12 +206,12 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     setHover('')
     setTarget(prev=>({key:prev.key+1,id:''}))
     edit(undefined)
-    if (next.goal==='scout' && hiring) navigate({...clearOverlay,hiring:null,area:null,map:null})
+    if (exploring || (next.goal==='scout' && hiring)) navigate({...clearOverlay,explore:null,hiring:null,area:null,map:null})
     else if (sheet && !zip && !office && !wide && history.state?.finderLayer==='sheet') history.back()
     else if (sheet || zip || office) navigate({...clearOverlay,area:null,map:null})
     scroll.current=0
     top()
-  },[store,sheet,zip,office,wide,top,hiring])
+  },[store,sheet,zip,office,wide,top,hiring,exploring])
   function jobView(on:boolean,flag?:Flag) {
     if(on && saved.goal!=='job') store({prefs:{...saved,goal:'job'}})
     if(flag) board.change({flags:[flag],practice:'all',radius:0,minimum:0})
@@ -209,7 +219,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     color(undefined)
     setHover('')
     setResume('')
-    const next={...clearOverlay,hiring:on?'1':null,map:null,area:null}
+    const next={...clearOverlay,explore:null,hiring:on?'1':null,map:null,area:null}
     if(!on && history.state?.finderLayer==='jobs' && !sheet && !zip && !wide) history.back()
     else navigate(next,on?'jobs':undefined,!!sheet)
     top()
@@ -235,6 +245,28 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   },[show,wide,zip,selectArea])
   const date=data.edition?.asOf || ''
   const isJob=prefs.goal==='job'
+  function resumeGoal(goal:Preferences['goal']) {
+    if(exploring && prefs.goal===goal) {
+      setTarget({key:0,id:''})
+      navigate({...clearOverlay,explore:null})
+      requestAnimationFrame(()=>{
+        const host=window.innerWidth<=800?layout.current:feed.current
+        if(host)host.scrollTop=scroll.current
+      })
+    } else if(exploring || prefs.goal!==goal)apply({...prefs,goal})
+    else if(hiring)jobView(false)
+  }
+  const modes=<div className="of-goal" role="group" aria-label="Your goal">
+    <button type="button" aria-pressed={!exploring && isJob} onClick={()=>resumeGoal('job')}><BriefcaseBusiness size={17}/>Find a job</button>
+    <button type="button" aria-pressed={!exploring && !isJob} onClick={()=>resumeGoal('scout')}><KeyRound size={17}/>Scout ownership</button>
+    <button type="button" aria-pressed={exploring} onClick={()=>{
+      if(!exploring) {
+        setTarget({key:0,id:''})
+        setHover('')
+        navigate({...clearOverlay,explore:'1'},'explore')
+      }
+    }}><Compass size={17}/>Explore</button>
+  </div>
   function chooseTheme(next?:Theme) {
     if(next==='hiring') {jobView(true);return}
     if(hiring) navigate({...clearOverlay,hiring:null})
@@ -248,7 +280,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   }
   return <FinderContext.Provider value={{index,search,prefs,board,hiring,jobView,preview,endPreview:()=>chooseTheme(),journal,book,screens,date,selectArea,open,show,close,top,focus,
     setHover,hover,apply,saveArea,notify}}>
-    <div className="directory-app finder finder-ready" data-wide={wide} data-hiring={hiring} data-edition={data.edition?.revision}>
+    <div className="directory-app finder finder-ready" data-wide={wide} data-hiring={hiring} data-explore={exploring} data-edition={data.edition?.revision}>
       <header className="of-header"><Brand/>
         <button type="button" className="of-search" aria-label="Search practices and areas" onClick={()=>show('search')}>
           <Search size={18}/><span>Search practices, cities or ZIPs</span><kbd>⌘ K</kbd></button>
@@ -261,11 +293,9 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
         {stale && <>Refresh unavailable. Showing the last successful load. <button className="of-link" onClick={retry}>Retry</button></>}
         {(book.failed || journal.failed) && <>Browser storage unavailable. Changes may disappear after reload.</>}
       </div>}
+      {exploring?<Explore modes={modes} target={target}/>:<>
       <section className="of-toolbar" aria-label="Your search">
-        <div className="of-goal" role="group" aria-label="Your goal">
-          <button type="button" aria-pressed={isJob} onClick={()=>{if(hiring) jobView(false);else if (!isJob) apply({...prefs,goal:'job'})}}><BriefcaseBusiness size={17}/>Find a job</button>
-          <button type="button" aria-pressed={!isJob} onClick={()=>{if (isJob) apply({...prefs,goal:'scout'})}}><KeyRound size={17}/>Scout ownership</button>
-        </div>
+        {modes}
         <Tuning/>
         <button className="of-link of-compare-link" onClick={()=>show('compare')}>Compare areas</button>
       </section>
@@ -281,6 +311,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
           selection={office} focusId={hiring && !board.results.offices.has(target.id)?'':target.id}
           focusJob={target.job} focusKey={target.key} clearFocus={()=>setTarget(prev=>({key:prev.key+1,id:''}))}/>
       </main>
+      </>}
       {!!notice && !office && !sheet && <div className="of-toast" role="status"><Check size={18}/><span>{notice}</span>
         <button onClick={()=>{announce('');show('saved')}}>View saved</button>
         <button aria-label="Dismiss" onClick={()=>announce('')}><X size={15}/></button></div>}
@@ -301,7 +332,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
       {office && <OfficeDetail key={office} office={current} offices={data.visible} plans={data.plans || {}} market={area} book={book}
         selectedJob={role?.office===office?role.job:undefined}
         open={open} close={()=>closeLayer('office',{office:null})} map={o=>focus(o.location_id!,role?.office===office?role.job:undefined)} area={selectArea}
-        summary={index.byId.has(office) ? <FitSummary row={index.byId.get(office)!}/> : undefined}/>}
+        summary={!exploring && index.byId.has(office) ? <FitSummary row={index.byId.get(office)!}/> : undefined}/>}
     </div>
   </FinderContext.Provider>
 }

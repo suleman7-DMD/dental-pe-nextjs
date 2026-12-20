@@ -529,3 +529,35 @@
 @media(max-width:370px) {
   .finder[data-hiring=false]:not([data-wide=true]) .jc-map-action {display:flex;min-height:33px;padding-inline:8px;font-size:11px}
 }
+
+/* Give each goal a fixed place. Preserve the full labels on touch screens. */
+@media (max-width:1410px) {
+  .of-toolbar .of-compare-link {display:none}
+}
+@media (min-width:801px) and (max-width:1260px) {
+  .of-tuning .of-wide {display:none}
+  .of-tuning .of-small {display:inline}
+  .of-tuning .of-control,.of-goal button {padding-inline:10px;gap:6px}
+  .of-toolbar,.of-tuning {gap:8px}
+}
+@media (min-width:801px) and (max-width:985px) {
+  .of-tuning .of-control {padding-inline:9px}
+  .of-tuning .of-caret {display:none}
+  .of-goal button {padding-inline:7px}
+}
+@media (min-width:801px) and (max-width:895px) {
+  .of-tuning .of-control svg,.of-goal button svg {display:none}
+  .of-tuning {padding-left:8px}
+}
+@media (max-width:800px) {
+  .of-goal {grid-template-columns:1fr 1.42fr .9fr;gap:2px}
+  .of-goal button {gap:5px;padding-inline:4px}
+}
+@media (max-width:430px) {
+  .of-goal button {font-size:12px;gap:4px;padding-inline:3px}
+  .of-goal button svg {width:15px}
+}
+@media (max-width:379px) {
+  .of-goal button svg {display:none}
+  .of-goal button {font-size:11.75px;padding-inline:2px}
+}
