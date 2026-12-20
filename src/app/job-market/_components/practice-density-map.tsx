@@ -653,7 +653,11 @@ function OfficeMap({
               <p>{SOCIOECONOMIC_METRICS[metric].unit}. Illinois census-tract estimates (ACS 2020–2024). Gray areas lack estimates.</p>
               <p><a className="underline" href={SOCIOECONOMIC_METRICS[metric].source} target="_blank" rel="noopener noreferrer">Census ACS via Esri</a> · <a className="underline" href="/data/chicagoland-acs-2024.metadata.json" target="_blank" rel="noopener noreferrer">Snapshot provenance</a></p>
             </>}
-            <p>These layers describe areas. Treat demand, insurance coverage and profitability as separate questions.</p>
+            <p>These layers describe areas. This is not a saturation score. Office counts alone cannot establish demand, insurance coverage or profitability.</p>
+            <details>
+              <summary className="cursor-pointer py-1 font-medium">Why some practices have no dot</summary>
+              <p>Offices can stay in the list while a missing or changed street address awaits matching coordinates. No ZIP-center placeholders are used. Street estimates are labeled on the office card.</p>
+            </details>
           </div>
         </section>
 
@@ -779,6 +783,8 @@ export function PracticeDensityMap({ practices, allPractices, centerLat, centerL
       onOpenPractice={onOpenOffice ?? (id => window.location.assign('/practice/' + encodeURIComponent(id)))} />
     <p role="status" className="sr-only">{offices.length.toLocaleString()} mapped of {roster.listed.length.toLocaleString()} listed.
       {' '}{roster.missing.toLocaleString()} have no usable stored coordinates. {roster.moved.toLocaleString()} have a corrected street address awaiting matching coordinates.
-      {' '}{roster.geocoded.toLocaleString()} are estimates. Removed records never appear.</p>
+      {' '}{roster.geocoded.toLocaleString()} are estimates.
+      {!!roster.counts.unchecked && ' The map includes every category by default, including records not yet checked.'}
+      {' '}Removed records never appear.</p>
   </section>
 }
