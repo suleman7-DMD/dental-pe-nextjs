@@ -67,7 +67,7 @@ async function run(browser) {
   await keys(page.locator('.jc-map-office'))
   await expect(dialog.locator('.jc-job').first()).toBeVisible()
   await close()
-  await page.goto(base+'/',{waitUntil:'domcontentloaded'})
+  await page.goto(base+'/?explore=0',{waitUntil:'domcontentloaded'})
   await expect(page.locator('.jc-brief')).toBeVisible({timeout:45000})
   await page.addScriptTag({path:require.resolve('axe-core')})
   await audit('small phone picks')

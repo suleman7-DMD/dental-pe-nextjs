@@ -1,5 +1,6 @@
 import type { Market } from '../directory/markets'
 import geo from './places.json'
+import extra from './shoreline.json'
 
 interface Place {
   land: number
@@ -10,6 +11,12 @@ interface Place {
 }
 
 export const places: Record<string, Place> = geo
+// Population around the same fixed anchor. Additional circles handle
+// water removed from Census tract boundaries (Lake Michigan and rivers).
+const waterCrossings: Record<string, Place['circle']> = extra
+export function populationCircle(zip: string) {
+  return places[zip]?.circle ?? waterCrossings[zip]
+}
 export const radiusMiles = 4
 export function circleShape(zip: string,miles=radiusMiles): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
   const point = center(zip)

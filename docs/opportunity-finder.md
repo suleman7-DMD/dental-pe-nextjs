@@ -1,6 +1,18 @@
 # The opportunity finder
 
-[Open the finder](https://dental-pe-nextjs.vercel.app/) to get starting areas and offices. A practice name opens its contact, specific evidence and a question to ask. Save directly from a card or map result. In Saved, add an outreach stage and a private note. The directory and finder share bookmarks by office ID.
+[Open the finder](https://dental-pe-nextjs.vercel.app/?explore=0) to get starting areas and offices. A practice name opens its contact, specific evidence and a question to ask. Save directly from a card or map result. In Saved, add an outreach stage and a private note. The directory and finder share bookmarks by office ID.
+
+## Explore and the area guide
+
+The [homepage](https://dental-pe-nextjs.vercel.app/) covers the expanded directory. A pinned ZIP opens at `/?guide=60108` for Bloomingdale, for example. Only a deliberate selection goes into the link. Cursor previews, commute pins, saved offices and notes stay out of the URL. The job and ownership tools keep their own preferences.
+
+The directory endpoint with `?nearby=1&atlas=1` projects office counts and four-mile supply from the same public response, including reviewed corrections. The client checks the revision, check time, ZIPs, roster and coverage before replacing the previous response. Job ads follow the separate daily feed. A failed or stale job check suppresses current ad claims. A buy-in mention describes a possible path, never a listing for sale.
+
+The surface moves a four-mile circle in roughly half-mile steps. Each populated sample uses Census tract estimates allocated by block, plus all mapped offices within four miles. It needs at least 5,000 modeled residents, a sampling margin of at most 20%, at least 95% population coverage and ten mapped offices. Areas affected by missing office coordinates are suppressed. Colors are smoothed for readability. The guide calculates its own circle at the ZIP population center. Office and area filters leave both denominators intact.
+
+The guide compares local and surrounding ratios against their respective medians. A less competitive highlight must stay above both midpoints by more than 10% even after subtracting population margins and adding one office at each scale. A local cluster must be below both midpoints by more than 10% and remain below both after adding the margins. A reversal highlights point estimates on opposite sides by more than 10%. Office size, patient travel and unlisted supply can change the interpretation.
+
+Run `npm run explore:geography` after updating the Census inputs and rebuilding the place context. It regenerates the population grid, modeled demographic shares and supplemental shoreline circles from the ten counties in the local catchment data. The latter account for water gaps without extending coverage into Indiana or Wisconsin. Office, evidence and ad updates do not require a geography build.
 
 ## What changes the answer
 

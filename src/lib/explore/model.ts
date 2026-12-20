@@ -4,28 +4,36 @@ import {safeWebsite} from '../directory/contact'
 import type {Prospect} from '../opportunities/evidence'
 import type {Index,Region} from '../opportunities/recommend'
 import {center,distanceMiles} from '../opportunities/geography'
+import {people} from './geography'
 
 export type Point=[number,number]
-export type Lens='practice'|'team'|'fees'|'hiring'|'market'|'compare'|'drive'
-export type Shade='none'|'heat'|'supply'|'income'|'density'|'balance'|'reach'|'evidence'|'share'
+export type Lens='overview'|'practice'|'team'|'fees'|'access'|'hiring'|'ownership'|'market'|'compare'|'drive'
+export type Shade='flow'|'none'|'heat'|'supply'|'income'|'density'|'balance'|'reach'|'evidence'|'share'|
+  'under18'|'over65'|'bachelors'|'owners'|'newHomes'|'highIncome'
 export const shades:Record<Shade,string>={
-  none:'Outlines only',heat:'Office heat map',supply:'Residents per office',income:'Household income',
-  density:'Population density',balance:'Supply × income',reach:'Residents per office · 4 mi',
-  evidence:'Evidence coverage',share:'Highlighted share',
+  flow:'Residents per office · 4 mi',supply:'Residents per office · ZIP',heat:'Office heat map',
+  income:'Median household income',density:'Residents per sq mi',balance:'Supply × income',reach:'4 mi from ZIP center',
+  under18:'Residents under 18',over65:'Residents 65+',bachelors:'Bachelor’s or higher · age 25+',
+  owners:'Owner-occupied homes',newHomes:'Housing built since 2020',highIncome:'Households earning $100k+',
+  evidence:'Evidence coverage',share:'Highlighted share',none:'No shading',
 }
 export const lenses:Record<Lens,{label:string;short:string;title:string;shade:Shade}> = {
+  overview:{label:'Overview',short:'Overview',title:'Market overview',shade:'flow'},
   practice:{label:'Practices',short:'Mix',title:'Practice mix',shade:'none'},
   team:{label:'Teams',short:'Teams',title:'Who works here',shade:'density'},
   fees:{label:'Fees & plans',short:'Fees',title:'Payment policies',shade:'income'},
+  access:{label:'Hours & services',short:'Hours',title:'Hours & services',shade:'under18'},
   hiring:{label:'Hiring',short:'Hiring',title:'Hiring signals',shade:'heat'},
+  ownership:{label:'Ownership',short:'Equity',title:'Ownership leads',shade:'flow'},
   market:{label:'Market',short:'Market',title:'Market context',shade:'balance'},
   compare:{label:'Compare traits',short:'Traits',title:'Compare traits',shade:'share'},
   drive:{label:'Drive time',short:'Drive',title:'Drive time',shade:'none'},
 }
 export const palette={
-  mint:['#4df2c4','#007467'], sky:['#70bcff','#195bbf'], sun:['#ffca63','#995708'],
-  rose:['#ff828e','#c1284d'], lilac:['#c09bff','#6d3ec9'], ice:['#8fe5fc','#146b8d'],
-  neutral:['#899eb4','#697887'], lime:['#c7ef7a','#556e00'],
+  mint:['#68ebce','#008565'], sky:['#72baff','#244cd8'], sun:['#ffd358','#e9770b'],
+  rose:['#ff7f94','#c7205c'], lilac:['#bf9bff','#872adb'], ice:['#91e7ff','#007d9d'],
+  neutral:['#93a2c3','#6b778d'], lime:['#def774','#718200'], office:['#f4f6ff','#242654'],
+  hiring:['#ffdf4e','#ffb521'], equity:['#f592ff','#af25ce'],
 } as const
 export type Color=keyof typeof palette
 export type Group={id:string;label:string;color:Color;info:string;test:(r:Prospect)=>boolean;ring?:boolean}
@@ -48,6 +56,29 @@ export function currentAds(pairs:Pair[],now:number,unavailable:boolean) {
 export type Traits=[string,string]
 export function groups(lens:Lens,index:Index,ads:AdMap,traits:Traits):Group[] {
   switch(lens) {
+    case 'overview':return [
+      group('equity','Buy-in mentioned','equity','This office mentions a path to ownership. Confirm terms and timing.',any('partnership_path')),
+      group('ad','Ad without buy-in mention','hiring','A recently checked dentist ad is tied to this office. Check availability directly.',r=>ads.has(r.id)),
+      group('office','General office','office','One listed general dental office. Open its profile for the practice evidence.',()=>true),
+    ]
+    case 'ownership':return [
+      group('equity','Buy-in mentioned','equity','The practice describes a possible equity path here. Ask about the agreement.',any('partnership_path')),
+      group('path','Group program','lilac','A broader partnership program. Confirm whether this office participates.',r=>r.facts.get('partnership_path')?.kind==='lead',true),
+      group('transition','Past transition','sun','The office has a documented change in its history. Current sale status is unknown.'),
+      group('supported','DSO or FQHC','sky','Documented support or a federal designation. Check who can offer an ownership stake.',any('dso','local_support','fqhc')),
+      group('independent','States independence','mint','An explicit statement of independence. Confirm ownership directly.'),
+      group('ownership','Owner / private claim','ice','The practice describes ownership or private status. Verify control separately.',any('private','family_owned','dentist_owned')),
+      rest('Other offices','No qualifying statement in these categories.'),
+    ]
+    case 'access':return [
+      group('sunday','Open Sunday','lilac','Sunday hours appear for this practice. Check the specific schedule.'),
+      group('extended','Saturday + evening','rose','Both Saturday and evening hours are mentioned. They may be on different days.',r=>documented(r,'saturday')&&documented(r,'evening')),
+      group('saturday','Saturday hours','sky','Check whether weekends alternate.'),
+      group('evening','Evening hours','mint','Evening availability is mentioned. Verify actual shifts.'),
+      group('walk_ins','Walk-in care','sun','The office advertises walk-in care.'),
+      group('tech','CBCT or same-day care','ice','The practice mentions CBCT or same-day dentistry. Ask what equipment is at this site.',any('cbct','same_day')),
+      rest('Other / unknown'),
+    ]
     case 'practice': return [
       group('fqhc','FQHC / look-alike','lilac','Documented federal designation, including look-alikes.'),
       group('local_support','Locally branded DSO','sun','Local name with documented DSO support. Legal ownership can differ.'),
@@ -108,9 +139,10 @@ export function groups(lens:Lens,index:Index,ads:AdMap,traits:Traits):Group[] {
 }
 export interface Dot {row:Prospect;point:Point;bin:Bin;highlight:boolean}
 export interface Breakdown {region:Region;counts:Map<string,number>;mapped:number;lit:number;ads:number}
-export function inventory(index:Index,definitions:Group[],active:string,lens:Lens,ads:AdMap) {
+export function inventory(index:Index,definitions:Group[],active:string,lens:Lens,ads:AdMap,filter?:(r:Prospect,area:Region)=>boolean) {
   const bins=definitions.map(b=>({...b,count:0}))
   const chosen=bins.find(b=>b.id===active)
+  const available=new Map<string,number>()
   const byZip=new Map<string,Breakdown>(index.regions.map(region=>[region.zip,{region,counts:new Map(),mapped:0,lit:0,ads:0}]))
   const dots:Dot[]=[]
   let lit=0
@@ -119,7 +151,10 @@ export function inventory(index:Index,definitions:Group[],active:string,lens:Len
     if(!row.point || !local) continue
     const bin=bins.find(b=>b.test(row))!
     bin.count++
-    const highlight=chosen?bin.id===active:lens==='hiring'?ads.has(row.id):lens==='compare'?['a','b','both'].includes(bin.id):bin.id!=='unknown'
+    const matches=chosen?bin.id===active:filter?true:lens==='hiring'?ads.has(row.id):lens==='compare'?['a','b','both'].includes(bin.id):bin.id!=='unknown'
+    const eligible=!filter||filter(row,local.region)
+    if(eligible)available.set(bin.id,(available.get(bin.id)||0)+1)
+    const highlight=matches && eligible
     dots.push({row,point:row.point,bin,highlight})
     local.counts.set(bin.id,(local.counts.get(bin.id)||0)+1)
     local.mapped++
@@ -128,7 +163,7 @@ export function inventory(index:Index,definitions:Group[],active:string,lens:Len
   }
   // Quiet points first. Keep every office in the hit list, including shared pins.
   dots.sort((a,b)=>Number(a.highlight)-Number(b.highlight) || b.bin.count-a.bin.count)
-  return {bins,chosen,dots,byId:new Map(dots.map(d=>[d.row.id,d])),byZip,lit}
+  return {bins,chosen,dots,byId:new Map(dots.map(d=>[d.row.id,d])),byZip,lit,filtered:!!filter,available}
 }
 export type Inventory=ReturnType<typeof inventory>
 /** Only call out a local pattern with several observations. Scores choose a
@@ -189,9 +224,11 @@ export function balance(r:Region,ref:Reference) {
 }
 export const categories=['Lower ratio · lower income','Lower ratio · higher income','Higher ratio · lower income','Higher ratio · higher income']
 export const matrices=['#637cae','#ab89ed','#f5967f','#44d4af']
-export const ramps:Record<Exclude<Shade,'none'|'balance'|'heat'>,{limits:number[];colors:string[];labels:string[]}> = {
-  supply:{limits:[1500,2500,4000],colors:['#5259a6','#688ac8','#1fc1bb','#d3ee87'],labels:['<1.5k','2.5k','4k+']},
-  reach:{limits:[1500,2500,4000],colors:['#5259a6','#688ac8','#1fc1bb','#d3ee87'],labels:['<1.5k','2.5k','4k+']},
+const competition={limits:[1500,2500,4000],colors:['#5541d2','#6294ff','#ffaf53','#fa5736'],labels:['<1.5k','2.5k','4k+']}
+const pct=(a:number,b:number,c:number)=>({limits:[a,b,c],colors:['#5253c7','#658efd','#e792d3','#ed5064'],labels:['<'+a+'%',b+'%',c+'%+']})
+export const ramps:Record<Exclude<Shade,'none'|'balance'|'heat'|'flow'>,{limits:number[];colors:string[];labels:string[]}> = {
+  supply:competition,reach:competition,
+  under18:pct(15,21,28),over65:pct(10,16,23),bachelors:pct(20,40,65),owners:pct(35,60,80),newHomes:pct(.5,2,5),highIncome:pct(25,50,75),
   income:{limits:[60000,90000,125000],colors:['#5b61ac','#8477d3','#bf88cc','#ffd086'],labels:['<$60k','$90k','$125k+']},
   density:{limits:[1500,5000,10000],colors:['#266494','#328fbc','#1ccdab','#e0ee81'],labels:['<1.5k','5k','10k+/mi²']},
   evidence:{limits:[.25,.5,.75],colors:['#6e65a9','#6699cf','#47cabb','#c4ed99'],labels:['<25%','50%','75%+']},
@@ -206,13 +243,14 @@ export function shadeValue(local:Breakdown,shade:Shade,ref:Reference) {
     case 'balance':return balance(r,ref)
     case 'reach':return r.supplyFloor==null?undefined:r.radius?.ratio
     case 'density':return r.density
+    case 'under18':case 'over65':case 'bachelors':case 'owners':case 'newHomes':case 'highIncome':return people[r.zip]?.[shade]
     case 'evidence':return r.offices.length>=5?r.stronger/r.offices.length:undefined
-    case 'share':return local.mapped>=5 && local.lit?local.lit/local.mapped:undefined
+    case 'share':return local.mapped>=5?local.lit/local.mapped:undefined
   }
 }
 export function areaPaint(local:Breakdown,shade:Shade,ref:Reference) {
   const value=shadeValue(local,shade,ref)
-  if(value==null || shade==='none'||shade==='heat') return
+  if(value==null || shade==='none'||shade==='heat'||shade==='flow') return
   if(shade==='balance') return matrices[value]
   const ramp=ramps[shade]
   return ramp.colors[ramp.limits.filter(n=>value>=n).length]

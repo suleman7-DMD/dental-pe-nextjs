@@ -55,7 +55,7 @@ async function run(browser,width) {
   }
   try {
     const raw=page.waitForResponse(r=>r.url().includes('/api/directory-live')&&r.status()===200,wait)
-    await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:60000})
+    await page.goto(base+'/?explore=0',{waitUntil:'domcontentloaded',timeout:60000})
     const edition=await (await raw).json()
     const offices=edition.visible.filter(o=>!edition.zips.some(z=>z.nearby&&z.zip===o.zip))
     const has=(o,tag,scope)=>o.profile?.notes?.some(n=>n.tags.includes(tag) && (!scope||scope===n.scope))

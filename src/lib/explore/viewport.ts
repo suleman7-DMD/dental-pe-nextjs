@@ -27,13 +27,16 @@ export function slide(camera:Camera,from:Point,to:Point,zoom:number,size:Size):C
 export const midpoint=(a:Point,b:Point):Point=>[(a[0]+b[0])/2,(a[1]+b[1])/2]
 export function visibleBox(size:Size,drive=false,compact=false,focus=false):Box {
   const {width:w,height:h}=size
+  if(w>=600 && h<465)return {left:focus||drive?35:48,top:drive?96:23,
+    right:focus||drive?w-Math.min(310,w*.41)-31:w-48,bottom:Math.max(150,h-78)}
   if(w<=800) {
-    if(drive)return {left:34,top:h<530?62:109,right:w-74,bottom:Math.max(150,h*(h<530?0.47:0.53)-46)}
-    if(focus)return {left:18,top:65,right:w-54,bottom:Math.max(146,compact?h-108:h*.44-36)}
-    return {left:16,top:70,right:w-22,bottom:Math.max(146,h-113)}
+    if(h<360)return {left:14,top:37,right:focus||drive?w-304:w-50,bottom:h-53}
+    if(drive)return {left:42,top:74,right:w-72,bottom:Math.max(124,compact?h-184:h*.43-40)}
+    if(focus)return {left:24,top:52,right:w-52,bottom:Math.max(121,compact?h-177:h*.4-53)}
+    return {left:14,top:h<520?85:110,right:w-45,bottom:Math.max(160,h-(h<520?93:117))}
   }
-  const margin=w<=1035?242:284
-  return {left:drive?70:margin,top:drive?92:31,right:w-(w<=1035?324:375),bottom:Math.max(h-(drive?105:78),130)}
+  if(focus||drive)return {left:drive?85:46,top:drive?116:56,right:w-(w<=1035?327:377),bottom:Math.max(h-(drive?126:104),160)}
+  return {left:Math.max(60,Math.min(255,w*.18)),top:25,right:w-Math.max(75,Math.min(255,w*.18)),bottom:Math.max(h-84,140)}
 }
 export function fit(points:Point[],size:Size,box:Box,maxZoom=15):Camera {
   if(!points.length) return {center:[-87.97,41.84],zoom:8}
@@ -48,6 +51,24 @@ export function fit(points:Point[],size:Size,box:Box,maxZoom=15):Camera {
 }
 export type PreparedDot={dot:Dot;pos:Point;order:number;total:number}
 export type Pin={dot:Dot;x:number;y:number;origin?:Point}
+// Camera bookmarks only. They never partition offices or define a market.
+export const bookmarks:{
+  label:string;bounds:[Point,Point]
+}[]=[
+  {label:'Chicago',bounds:[[-87.88,41.72],[-87.54,42.02]]},
+  {label:'North Shore',bounds:[[-87.94,41.98],[-87.63,42.26]]},
+  {label:'Northwest suburbs',bounds:[[-88.33,41.94],[-87.86,42.16]]},
+  {label:'West suburbs',bounds:[[-88.23,41.76],[-87.76,41.97]]},
+  {label:'Fox Valley',bounds:[[-88.46,41.64],[-88.09,41.98]]},
+  {label:'Southwest suburbs',bounds:[[-88.3,41.46],[-87.84,41.76]]},
+  {label:'South suburbs',bounds:[[-87.98,41.49],[-87.53,41.76]]},
+]
+export function inFrame(pins:Pin[],size:Size) {
+  return pins.flatMap(p=>{
+    const [x,y]=p.origin||[p.x,p.y]
+    return x>=0 && y>=0 && x<=size.width && y<=size.height?[p.dot]:[]
+  })
+}
 export function prepare(dots:Dot[]):PreparedDot[] {
   const groups=new Map<string,PreparedDot[]>()
   const all=dots.map(dot=>{
@@ -83,5 +104,6 @@ export function hit(pins:Pin[],[u,v]:Point,radius:number) {
     const distance=Math.hypot(pin.x-u,pin.y-v)
     if(distance<=radius) found.push({pin,distance})
   }
-  return found.sort((a,b)=>Number(b.pin.dot.highlight)-Number(a.pin.dot.highlight) || a.distance-b.distance).map(v=>v.pin)
+  return found.sort((a,b)=>Number(b.pin.dot.highlight)-Number(a.pin.dot.highlight) || a.distance-b.distance ||
+    Number(a.pin.dot.bin.id==='office')-Number(b.pin.dot.bin.id==='office')).map(v=>v.pin)
 }

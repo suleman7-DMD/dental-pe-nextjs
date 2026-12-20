@@ -3,6 +3,7 @@
 import {Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useSearchParams} from 'next/navigation'
 import dynamic from 'next/dynamic'
+import {useQueryClient} from '@tanstack/react-query'
 import {Bookmark, BriefcaseBusiness, Check, Compass, KeyRound, Menu, RotateCw, Search, X} from 'lucide-react'
 import {useLiveDirectory} from '@/lib/hooks/use-live-directory'
 import {useShortlist, type Shortlist} from '@/lib/directory/shortlist'
@@ -18,6 +19,7 @@ import {JobsProvider} from '../jobs/feed'
 import {useBoard} from '../jobs/use-board'
 import {markSeen} from '@/lib/jobs/brief'
 import {Dashboard} from '../jobs/dashboard'
+import {Lakefront} from '../jobs/brief'
 import {JobFilters} from '../jobs/filters'
 import {jobMap} from '@/lib/jobs/map'
 import type {Flag} from '@/lib/jobs/board'
@@ -29,25 +31,40 @@ import {RegionMap} from './region-map'
 import {ColorSheet} from './map-keys'
 import {CompareSheet, MethodSheet, MenuSheet, OfficeSheet, PinSheet, RoleSheet, SavedSheet, SearchSheet} from './sheets'
 
-const Explore=dynamic(()=>import('../explore/explore'),{ssr:false,loading:()=><div className="of-loading" role="status"><span/>Opening the map…</div>})
+function LoadingMap() {
+  return <div className="of-arrival">
+    <Lakefront/>
+    <strong>Mapping Chicagoland…</strong>
+    <i aria-hidden="true"/>
+  </div>
+}
+const Explore=dynamic(()=>import('../explore/explore'),{ssr:false,loading:()=><div className="of-loading" role="status"><LoadingMap/></div>})
 
 function Waiting({error,retry}: {error?:boolean;retry?:()=>void}) {
-  return <div className="directory-app finder">
+  return <div className="directory-app finder" data-explore="true">
     <div className="of-header"><Brand/></div>
     <section className="of-loading" role="status">{error ? <>
       <h2>Directory unavailable</h2><p>Your saved work stays in this browser.</p>
       <button className="of-primary" onClick={retry}><RotateCw size={16}/>Retry</button></> :
-      <><span/>Finding places to start…</>}</section>
+      <LoadingMap/>}</section>
   </div>
 }
 
 type Changes = Record<string,string | null>
+function inAtlas(params:Pick<URLSearchParams,'has'|'get'>) {
+  if(params.has('explore'))return params.get('explore')==='1'
+  return !params.has('hiring') && !params.has('area') && !params.has('map') &&
+    !['roles','quick','colors','list','practice','payment','drive','job-filters','area','compare','method'].includes(params.get('sheet')||'')
+}
 function navigate(changes:Changes, layer?:string, replace=false) {
   const url = new URL(location.href)
+  const onMap=inAtlas(url.searchParams)
   for (const [k,v] of Object.entries(changes)) {
     if (v) url.searchParams.set(k,v)
     else url.searchParams.delete(k)
   }
+  if(!('explore' in changes) && onMap!==inAtlas(url.searchParams))url.searchParams.set('explore',onMap?'1':'0')
+  if(!inAtlas(url.searchParams))url.searchParams.delete('guide')
   if (layer && !replace) history.pushState({finderLayer:layer},'',url)
   else history.replaceState(layer ? {finderLayer:layer} : null,'',url)
 }
@@ -67,7 +84,10 @@ interface Props {
 }
 function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const params = useSearchParams()
-  const exploring = params.get('explore') === '1'
+  // A plain visit always opens the atlas. Old job-board, area and wide-map
+  // links still resume their respective workspaces. Opening a dialog over
+  // the atlas must never unmount the map or discard a pinned area.
+  const exploring=inAtlas(params)
   const wide = !exploring && params.get('map') === '1'
   const office = params.get('office') || ''
   const zip = exploring ? '' : params.get('area') || ''
@@ -78,7 +98,10 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const [hover,setHover] = useState('')
   const [pins,setPins] = useState<string[]>([])
   const [choice,color] = useState<Theme>()
-  const [target,setTarget] = useState<{id:string;key:number;job?:string;zip?:string}>({id:'',key:0})
+  const [target,setTarget] = useState<{id:string;key:number;job?:string;zip?:string}>(()=>{
+    const guide=params.get('guide')||''
+    return exploring && /^\d{5}$/.test(guide)?{id:'',key:1,zip:guide}:{id:'',key:0}
+  })
   const [resume,setResume] = useState(journal.value.recent)
   const [role,setRole] = useState<{office:string;job:string}>()
   const feed = useRef<HTMLElement>(null)
@@ -91,8 +114,8 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const configured=editor && draft ? draft : saved
   const prefs=useMemo(()=>hiring && configured.goal!=='job'?{...configured,goal:'job' as const}:configured,[configured,hiring])
   const includeNearby=exploring || prefs.nearby
-  const directory = useMemo(()=>createIndex({visible:data.visible,zips:data.zips,plans:data.plans},includeNearby),
-    [data.visible,data.zips,data.plans,includeNearby])
+  const directory = useMemo(()=>createIndex({visible:data.visible,zips:data.zips,plans:data.plans,guide:data.guide},includeNearby),
+    [data.visible,data.zips,data.plans,data.guide,includeNearby])
   const index = useMemo(()=>({...directory,handled:new Set(Object.keys(sourceBook.stages)
     .filter(id=>directory.byId.has(id) && sourceBook.stages[id]!=='interested'))}),[directory,sourceBook.stages])
   const homes = (!exploring && prefs.home) || editor === 'drive' ? prefs.homes : []
@@ -206,7 +229,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     setHover('')
     setTarget(prev=>({key:prev.key+1,id:''}))
     edit(undefined)
-    if (exploring || (hiring && (next.goal==='scout' || sheet==='quick'))) navigate({...clearOverlay,explore:null,hiring:null,area:null,map:null})
+    if (exploring || (hiring && (next.goal==='scout' || sheet==='quick'))) navigate({...clearOverlay,explore:'0',hiring:null,area:null,map:null})
     else if (sheet && !zip && !office && !wide && history.state?.finderLayer==='sheet') history.back()
     else if (sheet || zip || office) navigate({...clearOverlay,area:null,map:null})
     scroll.current=0
@@ -219,7 +242,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     color(undefined)
     setHover('')
     setResume('')
-    const next={...clearOverlay,explore:null,hiring:on?'1':null,map:null,area:null}
+    const next={...clearOverlay,explore:'0',hiring:on?'1':null,map:null,area:null}
     if(!on && history.state?.finderLayer==='jobs' && !sheet && !zip && !wide) history.back()
     else navigate(next,on?'jobs':undefined,!!sheet)
     top()
@@ -248,7 +271,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   function resumeGoal(goal:Preferences['goal']) {
     if(exploring && prefs.goal===goal) {
       setTarget({key:0,id:''})
-      navigate({...clearOverlay,explore:null})
+      navigate({...clearOverlay,explore:'0'})
       requestAnimationFrame(()=>{
         const host=window.innerWidth<=800?layout.current:feed.current
         if(host)host.scrollTop=scroll.current
@@ -257,8 +280,6 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     else if(hiring)jobView(false)
   }
   const modes=<div className="of-goal" role="group" aria-label="Your goal">
-    <button type="button" aria-pressed={!exploring && isJob} onClick={()=>resumeGoal('job')}><BriefcaseBusiness size={17}/>Find a job</button>
-    <button type="button" aria-pressed={!exploring && !isJob} onClick={()=>resumeGoal('scout')}><KeyRound size={17}/>Scout ownership</button>
     <button type="button" aria-pressed={exploring} onClick={()=>{
       if(!exploring) {
         setTarget({key:0,id:''})
@@ -266,10 +287,12 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
         navigate({...clearOverlay,explore:'1'},'explore')
       }
     }}><Compass size={17}/>Explore</button>
+    <button type="button" aria-pressed={!exploring && isJob} onClick={()=>resumeGoal('job')}><BriefcaseBusiness size={17}/>Find a job</button>
+    <button type="button" aria-pressed={!exploring && !isJob} onClick={()=>resumeGoal('scout')}><KeyRound size={17}/>Scout ownership</button>
   </div>
   function chooseTheme(next?:Theme) {
     if(next==='hiring') {jobView(true);return}
-    if(hiring) navigate({...clearOverlay,hiring:null})
+    if(hiring || exploring) navigate({...clearOverlay,explore:'0',hiring:null})
     color(next)
     setHover('')
     setResume('')
@@ -281,7 +304,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   return <FinderContext.Provider value={{index,search,prefs,board,hiring,jobView,preview,endPreview:()=>chooseTheme(),journal,book,screens,date,selectArea,open,show,close,top,focus,
     setHover,hover,apply,saveArea,notify}}>
     <div className="directory-app finder finder-ready" data-wide={wide} data-hiring={hiring} data-explore={exploring} data-edition={data.edition?.revision}>
-      <header className="of-header"><Brand/>
+      <header className="of-header"><Brand/>{modes}
         <button type="button" className="of-search" aria-label="Search practices and areas" onClick={()=>show('search')}>
           <Search size={18}/><span>Search practices, cities or ZIPs</span><kbd>⌘ K</kbd></button>
         <div className="of-header-actions">
@@ -293,9 +316,8 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
         {stale && <>Refresh unavailable. Showing the last successful load. <button className="of-link" onClick={retry}>Retry</button></>}
         {(book.failed || journal.failed) && <>Browser storage unavailable. Changes may disappear after reload.</>}
       </div>}
-      {exploring?<Explore modes={modes} target={target}/>:<>
+      {exploring?<Explore target={target}/>:<>
       <section className="of-toolbar" aria-label="Your search">
-        {modes}
         <Tuning/>
         <button className="of-link of-compare-link" onClick={()=>show('compare')}>Compare areas</button>
       </section>
@@ -317,11 +339,11 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
         <button aria-label="Dismiss" onClick={()=>announce('')}><X size={15}/></button></div>}
       <>
         {editor && <PreferenceSheet key={editor} editor={editor} p={prefs} change={edit} drives={screens}/>}
-        {sheet==='search' && <SearchSheet/>}
+        {sheet==='search' && <SearchSheet exploring={exploring}/>}
         {sheet==='saved' && <SavedSheet offices={data.visible}/>}
         {sheet==='method' && <MethodSheet/>}
         {sheet==='pin' && <PinSheet ids={pins}/>}
-        {sheet==='menu' && <MenuSheet/>}
+        {sheet==='menu' && <MenuSheet exploring={exploring}/>}
         {sheet==='list' && <OfficeSheet/>}
         {sheet==='roles' && <RoleSheet/>}
         {sheet==='job-filters' && <JobFilters/>}
@@ -338,12 +360,20 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
 }
 
 function Finder() {
-  const live=useLiveDirectory(true)
+  const live=useLiveDirectory(true,true)
+  const client=useQueryClient()
+  const onMap=inAtlas(useSearchParams())
+  useEffect(()=>{
+    if(!onMap)return
+    void import('../explore/atlas').then(m=>m.prepareAtlas(client)).catch(()=>{})
+  },[client,onMap])
   const book=useShortlist()
   const journal=usePersonal()
   const retry=()=>void live.refetch()
-  if (!live.data || !journal.loaded) return <Waiting error={live.isError || live.stale} retry={retry}/>
-  return <JobsProvider offices={live.data.visible}><Ready data={live.data} book={book} journal={journal} retry={retry} stale={live.stale} refreshing={live.isFetching}/></JobsProvider>
+  return <JobsProvider offices={live.data?.visible}>
+    {!live.data || !journal.loaded?<Waiting error={live.isError || live.stale} retry={retry}/>:
+      <Ready data={live.data} book={book} journal={journal} retry={retry} stale={live.stale} refreshing={live.isFetching}/>}
+  </JobsProvider>
 }
 
 export function OpportunityFinder() {

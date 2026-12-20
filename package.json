@@ -13,7 +13,8 @@
     "jobs:schemas": "tsx scripts/jobs/schemas.ts",
     "jobs:validate": "tsx scripts/jobs/validate.ts",
     "jobs:verify": "tsx scripts/jobs/verify.ts",
-    "jobs:live": "tsx scripts/jobs/live.ts"
+    "jobs:live": "tsx scripts/jobs/live.ts",
+    "explore:geography": "tsx scripts/build-explore-geography.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.3.0",

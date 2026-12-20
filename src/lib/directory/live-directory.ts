@@ -59,6 +59,7 @@ export function summarizeDirectory(rows: LiveOffice[]) {
   return counts
 }
 export interface DirectorySnapshot {
+  guide?: import('../opportunities/supply').GuideProjection
   visible: LiveOffice[]
   removed: LiveOffice[]
   zips: { zip: string; city: string; facilities?: number; leads?: number; nearby?: boolean; postal?: PostalClass | null }[]

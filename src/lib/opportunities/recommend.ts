@@ -1,7 +1,8 @@
 import { markets, type Market } from '../directory/markets'
 import type { DirectorySnapshot } from '../directory/live-directory'
 import type { RoadPair } from '../maps/commute'
-import { areaName, center, distanceMiles, places, populationDensity, radiusMiles } from './geography'
+import { areaName, center, distanceMiles, places, populationDensity } from './geography'
+import {radiusFor,type RadiusSupply} from './supply'
 import { criteria, prospects, type Finding, type Prospect } from './evidence'
 
 export type Goal = 'job' | 'scout'
@@ -44,35 +45,26 @@ export interface Region {
   offices: Prospect[]
   stronger: number
   payment: number
-  radius?: { supply: number; population: number; margin: number; coverage: number; ratio?: number }
+  radius?: RadiusSupply
   supplyFloor?: number
   gap?: string
 }
 
-function localMarket(market: Market, offices: Prospect[], rows: Prospect[], scope: Set<string>): Region {
+function localMarket(market: Market, offices: Prospect[], radius:RadiusSupply|undefined): Region {
   const {zip, population, populationMargin} = market
-  const point = center(zip)
-  const circle = places[zip]?.circle
   const stronger = offices.filter(p => p.strong).length
-  const region: Region = {market, zip, offices, stronger, name: areaName(market), density:populationDensity(market), ruralPct:places[zip]?.ruralPct,
+  const region: Region = {market, zip, offices, stronger,radius, name: areaName(market), density:populationDensity(market), ruralPct:places[zip]?.ruralPct,
     payment: offices.filter(p => p.signals.has('payment')).length}
-  if (circle?.population && point) {
-    const supply = rows.filter(row => row.point && distanceMiles(row.point, point) <= radiusMiles).length
-    const tracked = Object.entries(circle.byZip).reduce((sum, [z, n]) => scope.has(z) ? sum + n : sum, 0)
-    const coverage = Math.min(1, tracked / circle.population)
-    region.radius = {supply, population:circle.population, margin:circle.margin, coverage,
-      ratio:coverage >= .95 && supply ? Math.round(circle.population / supply) : undefined}
-  }
   // Keep small and incomplete markets inspectable without calling them open
   // territory. Personal filters never remove competitors from either divisor.
-  const radius = region.radius
   if (market.postal || !population) region.gap = 'No comparable Census area.'
   else if (!offices.length) region.gap = 'No listings here. Check coverage first.'
   else if (offices.length < 5 || stronger < 3) region.gap = 'Too few corroborated offices to compare local supply.'
   else if (population < 5000 || populationMargin == null || populationMargin > .2 * population)
     region.gap = 'The local population estimate is small or imprecise.'
   else if (!radius || radius.coverage < .95) region.gap = 'Part of the surrounding market falls outside coverage.'
-  else if (radius.supply < 10 || radius.margin > .2 * radius.population) region.gap = 'The surrounding sample is too small or imprecise.'
+  else if (radius.missingPins) region.gap = 'Some nearby offices do not have reliable coordinates.'
+  else if (!radius.ratio) region.gap = 'The surrounding sample is too small or imprecise.'
   else {
     // A conservative sensitivity check. Use the lower of the two resident
     // ratios after subtracting sampling margins and adding one missing office.
@@ -82,7 +74,7 @@ function localMarket(market: Market, offices: Prospect[], rows: Prospect[], scop
   return region
 }
 
-export function createIndex(data: Pick<DirectorySnapshot, 'visible' | 'zips' | 'plans'>, nearby = false) {
+export function createIndex(data: Pick<DirectorySnapshot, 'visible' | 'zips' | 'plans' | 'guide'>, nearby = false) {
   const zips = data.zips.filter(z => nearby || !z.nearby)
   const scope = new Set(zips.map(z => z.zip))
   const rows = prospects(data.visible.filter(p => scope.has(p.zip || '')), data.plans)
@@ -91,7 +83,9 @@ export function createIndex(data: Pick<DirectorySnapshot, 'visible' | 'zips' | '
     if (!byZip.has(row.zip)) byZip.set(row.zip, [])
     byZip.get(row.zip)!.push(row)
   }
-  const regions = markets(zips, rows.map(r => r.office)).map(m => localMarket(m, byZip.get(m.zip) || [], rows, scope))
+  const missing=new Set(rows.flatMap(o=>o.point?[]:[o.zip]))
+  const regions = markets(zips, rows.map(r => r.office)).map(m =>
+    localMarket(m, byZip.get(m.zip) || [], nearby && data.guide?data.guide.areas[m.zip]?.radius:radiusFor(m.zip,rows,scope,missing)))
   const ratios = regions.flatMap(r=>r.supplyFloor && r.radius?.ratio ? [r.radius.ratio] : []).sort((a,b)=>a-b)
   const middle = Math.floor(ratios.length/2)
   const typical = ratios.length>=10 ? Math.round((ratios[middle]+ratios[Math.floor((ratios.length-1)/2)])/2) : undefined

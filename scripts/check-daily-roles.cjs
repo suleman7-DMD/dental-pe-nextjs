@@ -38,7 +38,7 @@ async function check(browser,base,width,{setup,commute=false}={}) {
   try {
     const history=page.waitForResponse(r=>new URL(r.url()).pathname===api && r.status()===200,wait)
     const start=Date.now()
-    await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:60000})
+    await page.goto(base+'/?explore=0',{waitUntil:'domcontentloaded',timeout:60000})
     const startChecks=button(page,'Daily Job Checks')
     await expect(startChecks).toBeVisible(wait)
     await startChecks.click()

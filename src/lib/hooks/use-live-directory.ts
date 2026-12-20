@@ -2,13 +2,14 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { DirectorySnapshot } from '@/lib/directory/live-directory'
+import {checkGuideSnapshot} from '@/lib/opportunities/supply'
 
 export const DIRECTORY_LIVE_KEY = ['directory-live-v3'] as const
 // TanStack can retain a snapshot across views. Keep its ETag for the same lifetime.
 const tags = new WeakMap<DirectorySnapshot, string>()
-export function useLiveDirectory(includeNearby = false) {
+export function useLiveDirectory(includeNearby = false, withGuide = false) {
   const queryClient = useQueryClient()
-  const key = [...DIRECTORY_LIVE_KEY, includeNearby ? 'expanded' : 'watched']
+  const key = [...DIRECTORY_LIVE_KEY, includeNearby ? withGuide?'atlas':'expanded' : 'watched']
   const [online, setOnline] = useState(true)
   const [now, setNow] = useState(() => Date.now())
   const query = useQuery<DirectorySnapshot>({
@@ -16,7 +17,7 @@ export function useLiveDirectory(includeNearby = false) {
     queryFn: async ({ signal }) => {
       const previous = queryClient.getQueryData<DirectorySnapshot>(key)
       const tag = previous && tags.get(previous)
-      const response = await fetch('/api/directory-live' + (includeNearby ? '?nearby=1' : ''), { cache:'no-store', signal,
+      const response = await fetch('/api/directory-live' + (includeNearby ? withGuide?'?nearby=1&atlas=1':'?nearby=1' : ''), { cache:'no-store', signal,
         headers: tag ? { 'If-None-Match': tag } : undefined })
       if (response.status === 304 && previous && tag) {
         const refreshed = {...previous, fetchedAt: new Date().toISOString()}
@@ -25,6 +26,7 @@ export function useLiveDirectory(includeNearby = false) {
       }
       if (!response.ok) throw new Error('Refresh unavailable')
       const data = await response.json() as DirectorySnapshot
+      if(withGuide)checkGuideSnapshot(data)
       const etag = response.headers.get('ETag')
       if (etag) tags.set(data, etag)
       return data

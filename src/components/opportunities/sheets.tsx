@@ -23,16 +23,29 @@ import {useFinder} from './context'
 import {ListOffices, qty, whyArea} from './results'
 import {driveLabel, OfficeRow} from './office'
 
-export function SearchSheet() {
-  const {close, index, open, selectArea, search} = useFinder()
+export function SearchSheet({exploring=false}:{exploring?:boolean}) {
+  const {close, index, open, selectArea, search,focus,journal,book} = useFinder()
   const [query, setQuery] = useState('')
+  const [all,expand]=useState(false)
+  const [driving]=useState(()=>typeof document!=='undefined'&&!!document.querySelector('.xp[data-lens=drive]'))
   const field = useRef<HTMLInputElement>(null)
   const typed = !!normalize(query)
   const match = officeSearch(query)
+  const areas=useMemo(()=>{
+    if(!exploring)return search.picks
+    const saved=new Set(journal.value.areas)
+    return index.regions.filter(r=>!r.market.postal && !!r.market.population).sort((a,b)=>
+      Number(saved.has(b.zip))-Number(saved.has(a.zip)) || b.offices.length-a.offices.length || a.name.localeCompare(b.name))
+  },[exploring,search.picks,index,journal.value.areas])
   const regions = typed ? index.regions.filter(r => !r.market.postal &&
-    normalize([r.name, r.market.city, r.zip].join(' ')).includes(normalize(query))) : search.picks
-  const rows = typed ? index.rows.filter(match).sort((a,b) => Number(!normalize(a.name).startsWith(normalize(query))) -
-    Number(!normalize(b.name).startsWith(normalize(query))) || a.name.localeCompare(b.name)) : search.matches.slice(0,5).map(f=>f.row)
+    normalize([r.name, r.market.city, r.zip].join(' ')).includes(normalize(query))) : areas
+  const term=normalize(query)
+  const rows = typed ? index.rows.filter(match).sort((a,b) => Number(!normalize(a.name).startsWith(term)) -
+    Number(!normalize(b.name).startsWith(term)) || Number(normalize(b.name)===term)-Number(normalize(a.name)===term) ||
+    Number(book.ids.has(b.id))-Number(book.ids.has(a.id)) || a.name.localeCompare(b.name) || a.zip.localeCompare(b.zip)) :
+    exploring?index.rows.filter(row=>book.ids.has(row.id)):search.matches.slice(0,5).map(f=>f.row)
+  const choose=(id:string)=>exploring&&index.byId.get(id)?.point?focus(id):open(id)
+  const limit=all?regions.length:exploring&&!typed?8:typed&&rows.length?5:60
   useEffect(() => {
     const t = requestAnimationFrame(() => field.current?.focus())
     return () => cancelAnimationFrame(t)
@@ -42,21 +55,25 @@ export function SearchSheet() {
       <form role="search" onSubmit={e => {
         e.preventDefault()
         if (regions.length) selectArea(regions[0].zip)
-        else if (rows.length) open(rows[0].id)
+        else if (rows.length) choose(rows[0].id)
       }}>
         <label className="of-input"><Search size={18}/><input type="search" maxLength={160} ref={field} value={query}
-          autoComplete="off" aria-label="Search practices and areas" placeholder="Practice, city, ZIP, street or phone" onChange={e=> setQuery(e.target.value)}/></label>
+          autoComplete="off" aria-label="Search practices and areas" placeholder="Practice, city, ZIP, street or phone" onChange={e=>{setQuery(e.target.value);expand(false)}}/></label>
       </form>
-      {typed && <p>Searching all {qty(index.rows.length)} in scope. Your recommendations are unchanged.</p>}
-      {!!regions.length && <><h3>{typed?'Areas':'Recommended areas'}</h3>
-        {regions.slice(0,typed && rows.length ? 5 : 60).map(r => <button key={r.zip} className="of-result-line" onClick={() => selectArea(r.zip)}>
-          <MapPin size={16}/><span><strong>{r.name} · {r.zip}</strong><small>{qty(r.offices.length)} listed</small></span><ChevronRight size={16}/></button>)}</>}
-      {!!rows.length && <><h3>{typed ? qty(rows.length) : 'First offices to check'}</h3>
-        {rows.slice(0,40).map(row => <button className="of-result-line" key={row.id} onClick={() => open(row.id)}>
+      {exploring?<p>{driving?'Choose a ZIP to set home or a practice to set work.':'Choose an area for the guide or a practice to find it on the map.'}</p>:
+        typed&&<p>Searching all {qty(index.rows.length)} in scope. Your recommendations are unchanged.</p>}
+      {!!regions.length && <><h3>{typed?'Areas':exploring?journal.value.areas.length?'Saved areas & office clusters':'Areas with the most offices':'Recommended areas'}</h3>
+        {regions.slice(0,limit).map(r => <button key={r.zip} className="of-result-line" onClick={() => selectArea(r.zip)}>
+          {exploring&&journal.value.areas.includes(r.zip)?<Bookmark size={16} fill="currentColor"/>:<MapPin size={16}/>}
+          <span><strong>{r.name} · {r.zip}</strong><small>{qty(r.offices.length)} listed{exploring&&!!r.market.population&&' · '+number(r.market.population)+' residents'}</small></span><ChevronRight size={16}/></button>)}
+        {exploring&&regions.length>limit&&<button className="of-link" onClick={()=>expand(true)}>Show all {regions.length} areas</button>}</>}
+      {!!rows.length && <><h3>{typed ? qty(rows.length) : exploring?'Saved offices':'First offices to check'}</h3>
+        {rows.slice(0,40).map(row => <button className="of-result-line" key={row.id} onClick={() => choose(row.id)}>
+          {book.ids.has(row.id)&&<Bookmark size={16} fill="currentColor" aria-label="Saved office"/>}
           <span><strong>{row.name}</strong><small>{row.office.address} · {row.office.city} {row.zip}</small></span>
           <ChevronRight size={16}/></button>)}</>}
       {!rows.length && !regions.length && <p>No match. Try a shorter name, a city or a ZIP.</p>}
-      {(rows.length>40 || regions.length>5) && <p>Showing the first results. Type more to narrow your search.</p>}
+      {(rows.length>40 || !exploring && regions.length>5) && <p>Showing the first results. Type more to narrow your search.</p>}
       <a className="of-link" href={'/directory'+(typed ? '?q='+encodeURIComponent(query):'')}>Full directory <ArrowRight size={16}/></a>
     </div>
   </Panel>
@@ -79,7 +96,7 @@ export function PinSheet({ids}: {ids:string[]}) {
 }
 
 export function RoleSheet() {
-  const {search,prefs,close,apply,preview} = useFinder()
+  const {search,prefs,close,apply,preview,screens} = useFinder()
   const [choice,select] = useState('dentist_role')
   const roles = search.matches.filter(f=>f.role)
   const options = [['dentist_role','All'],...roleFilters].map(([id,label])=>({
@@ -91,6 +108,7 @@ export function RoleSheet() {
     <div className="of-edit">
       <DailyLink expanded/>
       <h3>Directory role mentions</h3>
+      {prefs.home&&!screens[prefs.home]?.times?<p>{screens[prefs.home]?.error || 'Checking both drives…'}</p>:<>
       <p>One entry per office in your results. The source may still be online after hiring ends. Confirm the opening and location.</p>
       <div className="of-choices" aria-label="Role or schedule" role="group">
         {options.filter(o=>o.rows.length).map(o=><button key={o.id} onClick={()=>select(o.id)}
@@ -102,6 +120,7 @@ export function RoleSheet() {
       {!roles.length ? <p>No office-specific dentist role leads in your current results.</p> :
         <div className="of-office-group of-list">{current.rows.map(f=>
           <OfficeRow key={f.row.id} fit={f} primary showCity showRole/>)}</div>}
+      </>}
     </div>
   </Panel>
 }
@@ -305,20 +324,22 @@ export function MethodSheet() {
   </div></Panel>
 }
 
-export function MenuSheet() {
-  const {close, show, apply} = useFinder()
+export function MenuSheet({exploring=false}:{exploring?:boolean}) {
+  const {close,show,apply,jobView} = useFinder()
   return <Panel title="More tools" small close={close}><div className="of-edit of-menu">
+    {exploring?<button onClick={()=>jobView(true)}>Daily Job Checks <ChevronRight/></button>:<>
     <button onClick={() => show('quick')}>Quick searches <ListFilter/></button>
     <button onClick={() => show('list')}>All matching offices <ChevronRight/></button>
     <button onClick={() => show('compare')}>Compare areas <Scale/></button>
     <button onClick={() => show('method')}>How recommendations work <ChevronRight/></button>
+    </>}
     <button onClick={() => show('about')}>About the directory &amp; sources <ChevronRight/></button>
     <h3>Research tools</h3>
     <a href="/directory">Full directory &amp; CSV <ArrowUpRight/></a>
     <a href="/directory?tab=map">Map layers &amp; drive areas <ArrowUpRight/></a>
     <a href="/zips">Compare ZIP data <ArrowUpRight/></a>
     <a href="/directory?tab=saved">Saved office table <ArrowUpRight/></a>
-    <button onClick={() => apply(defaults)}>Reset recommendations <ArrowRight/></button>
-    <p>Your saved offices, areas, notes and named searches are preserved.</p>
+    {!exploring&&<><button onClick={() => apply(defaults)}>Reset recommendations <ArrowRight/></button>
+    <p>Your saved offices, areas, notes and named searches are preserved.</p></>}
   </div></Panel>
 }

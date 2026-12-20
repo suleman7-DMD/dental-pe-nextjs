@@ -50,7 +50,7 @@ async function view(browser,width=390,{noGL=false,blocked=false,error=false}={})
   }
   const finish=async()=>{expect(failures).toEqual([]);await page.close()}
   const ready=async()=>page.waitForSelector('.of-recommendation',wait)
-  await page.goto(base+'/',{waitUntil:'domcontentloaded'})
+  await page.goto(base+'/?explore=0',{waitUntil:'domcontentloaded'})
   return {page,open,button,dialog,esc,apply,screenshot,finish,ready,status}
 }
 

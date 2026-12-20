@@ -34,7 +34,7 @@ async function check(browser,base,width,{setup}={}) {
   })
   try {
     const start=Date.now()
-    await page.goto(base+'/',{waitUntil:'domcontentloaded',timeout:60000})
+    await page.goto(base+'/?explore=0',{waitUntil:'domcontentloaded',timeout:60000})
     await expect(bookmark).toBeEnabled(wait)
     await expect(bookmark).toBeInViewport({ratio:1})
     await expect(brief.locator('.jc-progress')).toHaveText('0 of 3 explored')

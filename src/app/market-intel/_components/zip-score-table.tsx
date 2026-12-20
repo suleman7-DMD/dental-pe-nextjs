@@ -30,7 +30,7 @@ interface ZipCensusRow {
 // Colored count cell: bucket color when the census has documented at least
 // one location, muted otherwise so zeros don't read as claims.
 function bucketCell(color: string) {
-  return (v: unknown) => {
+  return function renderBucket(v: unknown) {
     if (typeof v !== 'number') return '—'
     if (v === 0) return <span style={{ color: '#9C9C90' }}>0</span>
     return <span style={{ color, fontWeight: 600 }}>{v.toLocaleString()}</span>

@@ -20,11 +20,12 @@ import {Lakefront} from './brief'
 const ads=(n:number)=>n===1?'1 ad':n+' ads'
 const qty=(n:number)=>n===1?'1 change':n+' changes'
 export function DailyLink({expanded=false}:{expanded?:boolean}) {
-  const {board,jobView}=useFinder()
-  const {receipt,loading,stale,error,now}=useJobs()
+  const {board,jobView,prefs,screens}=useFinder()
+  const {receipt,loading,ready,stale,error,now}=useJobs()
+  const pending=!!prefs.home&&!screens[prefs.home]?.times
   const {active,ranked,updates}=board.results
   const n=updates.filter(u=>within(u.event.at,1,now)).length
-  const summary=loading?'Checking ads…':!receipt?'Check unavailable':stale?'Refresh overdue':
+  const summary=loading?'Checking ads…':!receipt?'Check unavailable':pending?screens[prefs.home]?.error?'Drive unavailable':'Checking drives…':stale?'Refresh overdue':
     error || receipt.health.problem?'Check limited':!within(receipt.run.researchAt,1,now)?'Last check '+shortDay(receipt.run.researchAt):
     ads(ranked.length)+(board.count?' in search':'')+' · '+(n?qty(n)+' today':'No changes today')
   return <section className="jc-invite">
@@ -35,10 +36,10 @@ export function DailyLink({expanded=false}:{expanded?:boolean}) {
     </button>
     {expanded && <>
       <ReceiptNote/>
-      <div className="jc-row">
+      {ready&&!pending&&!stale&&!error&&<div className="jc-row">
         <button className="jc-chip" onClick={()=>jobView(true,'class2027')}>Class of 2027 · {active.filter(m=>m.flags.class2027).length}</button>
         <button className="jc-chip" onClick={()=>jobView(true,'grads')}>New grads · {active.filter(m=>m.flags.grads).length}</button>
-      </div>
+      </div>}
       <p className="jc-sub">Daily ads and directory mentions can overlap. The same office can appear in both.</p>
     </>}
   </section>

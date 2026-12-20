@@ -64,6 +64,18 @@ describe('live projection endpoint', () => {
     expect((await request('?nearby=1',{'If-None-Match':nearby.headers.get('etag')!})).status).toBe(304)
     expect((await request('',{'Accept-Encoding':'br,gzip;q=0'})).headers.has('content-encoding')).toBe(false)
   })
+  it('publishes the guide from the same revision with a separate cache identity',async()=>{
+    const expanded=await request('?nearby=1')
+    const guide=await request('?nearby=1&atlas=1',{'If-None-Match':expanded.headers.get('etag')!})
+    expect(guide.status).toBe(200)
+    const response=await guide.json()
+    expect((await expanded.json()).guide).toBeUndefined()
+    expect(response.guide.revision).toBe(response.edition.revision)
+    expect(response.guide.latestCheckAt).toBe(response.latestCheckAt)
+    expect(response.guide.areas['60602']).toMatchObject({mapped:0,listed:1,radius:{supply:0,missingPins:true}})
+    expect(response.guide.areas['60169'].listed).toBe(1)
+    expect((await request('?nearby=1&atlas=1',{'If-None-Match':guide.headers.get('etag')!})).status).toBe(304)
+  })
   it('returns a retriable error on checksum failure instead of falling back to old listings', async () => {
     state.id='0'.repeat(64)
     const r = await request()

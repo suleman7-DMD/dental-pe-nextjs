@@ -10,7 +10,10 @@ async function run(b) {
   const page=await ctx.newPage()
   const errors=[]
   let revision=1
-  const next={...fixture,visible:fixture.visible.slice(6),plans:{...fixture.plans,
+  const study='60540'
+  const original=fixture.visible.filter(p=>p.zip===study)
+  expect(original.length).toBeGreaterThan(5)
+  const next={...fixture,visible:fixture.visible.filter(p=>p.location_id!==original[0].location_id),plans:{...fixture.plans,
     future:{label:'Future test product',kind:'network',product:'refresh_test',link:'https://test.org/',date:'2026-12-01'}}}
   page.on('pageerror',e=>errors.push(e.name))
   await page.route('https://tiles.openfreemap.org/**',r=>r.abort())
@@ -36,7 +39,8 @@ async function run(b) {
     const img=ctx.getImageData(0,0,el.width,el.height).data
     for(let j=Math.floor(height*.35*r);j<height*r*.7;j++)for(let i=Math.floor(width*.32*r);i<width*r*.68;i++){
       const k=4*(j*el.width+i)
-      if(img[k]<100 && img[k+1]>228 && img[k+2]>170 && img[k+3]>215)return [x+i/r,y+j/r]
+      // Solid ink dot, avoiding the dark text halos and translucent field.
+      if(Math.abs(img[k]-36)<4 && Math.abs(img[k+1]-38)<4 && Math.abs(img[k+2]-84)<4 && img[k+3]>235)return [x+i/r,y+j/r]
     }
   })
   expect(xy).toBeTruthy()
@@ -47,6 +51,13 @@ async function run(b) {
   await btn('Save').tap()
   await expect(card.getByRole('button',{name:'Saved',exact:true})).toBeVisible()
   await btn('Close offices').tap()
+  await btn('Search practices and areas').tap()
+  await page.getByRole('searchbox').fill(study)
+  await page.getByRole('searchbox').press('Enter')
+  const area=page.locator('.xp-area')
+  await expect(area).toHaveAttribute('data-zip',study)
+  await expect(area.locator('.xp-stats strong').first()).toHaveText(String(original.length))
+  await btn('More views').tap()
   await btn('Compare traits').tap()
   await page.getByLabel('First trait').selectOption('roster2')
   await btn('Map key and layers').tap()
@@ -54,8 +65,11 @@ async function run(b) {
   await page.waitForTimeout(250)
   const zoom=await map.getAttribute('data-zoom')
   revision=2
-  await expect.poll(async()=>Number(await map.getAttribute('data-offices')),{timeout:28000}).toBeLessThan(count)
+  await expect.poll(async()=>Number(await map.getAttribute('data-offices')),{timeout:28000}).toBe(count-1)
   await expect(map).toHaveAttribute('data-zoom',zoom)
+  await expect(area).toHaveAttribute('data-zip',study)
+  await expect(area).toHaveAttribute('data-pinned','true')
+  await expect(area.locator('.xp-stats strong').first()).toHaveText(String(original.length-1))
   await btn('Map key and layers').tap()
   await expect(page.getByLabel('First trait')).toHaveValue('roster2')
   await page.getByLabel('Second trait').selectOption('plan_refresh_test')
@@ -68,10 +82,11 @@ async function run(b) {
   await expect(page.locator('.xp-error')).toContainText('Move both pins')
   await expect(page.locator('.xp-totals')).toHaveCount(0)
   await btn('Drive planner').tap()
+  await btn('More views').tap()
   await btn('Teams').tap()
   await expect(map).toBeVisible()
   expect(errors).toEqual([])
-  console.log('PASS actual dot tap + save, edition swap, new product, preserved camera and trait, failed refresh and route gap')
+  console.log('PASS actual dot tap + save, pinned area recount, edition swap, new product, preserved camera and trait, failed refresh and route gap')
   await ctx.close()
 }
 ;(async()=>{

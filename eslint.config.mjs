@@ -5,6 +5,16 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // Browser checks are executable CommonJS scripts. Keep the import rule
+  // for application code and constrain the scripts to their test utilities.
+  {
+    files: ["scripts/check-*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": ["error", {
+        allow: ["^node:(fs(/promises)?|path)$", "^@playwright/test$"],
+      }],
+    },
+  },
   {
     rules: {
       // React Compiler advisory rules are too aggressive for this dashboard's

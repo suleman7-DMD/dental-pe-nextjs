@@ -4,28 +4,51 @@ import {pointTest,type Area} from '../maps/catchment'
 import {center,circleShape} from '../opportunities/geography'
 import {areaPaint,palette,type Dot,type Inventory,type Lens,type Point,type Reference,type Shade} from './model'
 import {clamp,frame,world,type Camera,type Pin,type Size} from './viewport'
+import {drawSurface,type Surface} from './field'
+import {drawBubbles,type Bubble} from './annotations'
 
 export type Shapes=GeoJSON.FeatureCollection<Area,{zip:string}>
 export type Outline={zip:string;path:Path2D;test:(lon:number,lat:number)=>boolean}
-export type Skin={day:boolean;opacity:number;shade:Shade;lens:Lens;labels:boolean}
+export type Skin={day:boolean;opacity:number;shade:Shade;lens:Lens;labels:boolean;boundaries:boolean;callouts:boolean;bubbles:Bubble}
 export type District=Outline & {color?:string}
 type Ctx=CanvasRenderingContext2D
 // Offset world paths near Chicago to keep sub-pixel precision at street zoom.
 const origin=world([-88,42])
-export function outlines(data:Shapes):Outline[] {
-  return data.features.map(f=>{
-    const path=new Path2D()
-    const poly=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates
-    for(const rings of poly) for(const ring of rings) {
-      for(const [i,p] of ring.entries()) {
-        const [x,y]=world(p)
-        if(!i) path.moveTo(x-origin[0],y-origin[1])
-        else path.lineTo(x-origin[0],y-origin[1])
-      }
-      path.closePath()
+function mapPath(shape:Area) {
+  const path=new Path2D()
+  const poly=shape.type==='Polygon'?[shape.coordinates]:shape.coordinates
+  for(const rings of poly) for(const ring of rings) {
+    for(const [i,p] of ring.entries()) {
+      const [x,y]=world(p)
+      if(!i) path.moveTo(x-origin[0],y-origin[1])
+      else path.lineTo(x-origin[0],y-origin[1])
     }
-    return {zip:f.properties.zip,path,test:pointTest(f.geometry)}
-  })
+    path.closePath()
+  }
+  return path
+}
+export function outlines(data:Shapes):Outline[] {
+  return data.features.map(f=>({zip:f.properties.zip,path:mapPath(f.geometry),test:pointTest(f.geometry)}))
+}
+// Preserve the lake and state lines if street tiles or WebGL are unavailable.
+// These paths use the exact camera transform used by dots and ZIPs.
+export async function localLand() {
+  const response=await fetch('/data/states-2025.geojson')
+  if(!response.ok)throw Error('Regional outlines unavailable')
+  const shapes=await response.json() as GeoJSON.FeatureCollection<Area,{state:string}>
+  return shapes.features.filter(f=>['IL','WI','IN','IA','MI','MO','OH','KY','MN'].includes(f.properties.state)).map(f=>mapPath(f.geometry))
+}
+export function paintLand(c:Ctx,view:Camera,size:Size,day:boolean,paths:Path2D[]) {
+  const f=frame(view,size)
+  c.save()
+  c.fillStyle=day?'#bddff8':'#0c1225'
+  c.fillRect(0,0,size.width,size.height)
+  boundary(c,f)
+  c.lineWidth=1/f.s
+  c.strokeStyle=day?'#bcc0d2':'#565574'
+  c.fillStyle=day?'#f1f1f4':'#1e2236'
+  for(const path of paths){c.fill(path,'evenodd');c.stroke(path)}
+  c.restore()
 }
 export function districts(shapes:Outline[],data:Inventory,shade:Shade,bench:Reference):District[] {
   return shapes.flatMap(s=>{
@@ -44,16 +67,20 @@ export function baseStyle(style:StyleSpecification,day:boolean) {
         if(!day) layer.paint={...layer.paint,'text-color':'#9cb0c5','text-halo-color':'#152631','text-halo-width':1.5}
       }
     }
-    if(day) continue
-    if(layer.type==='background') layer.paint={'background-color':'#152832'}
+    if(layer.type==='background') layer.paint={'background-color':day?'#f1f1f4':'#161929'}
     if(layer.type==='fill') {
-      const color=/water/.test(layer.id)?'#0a1b2c':/park|wood|grass/.test(layer.id)?'#18352f':
-        /building/.test(layer.id)?'#304654':/sand/.test(layer.id)?'#26383c':'#1a2e39'
+      const color=day?
+        /water/.test(layer.id)?'#bddff8':/park|wood|grass/.test(layer.id)?'#dcece2':
+          /building/.test(layer.id)?'#d7d8e7':/sand/.test(layer.id)?'#f5ede3':'#eeeeef':
+        /water/.test(layer.id)?'#0c1225':/park|wood|grass/.test(layer.id)?'#192537':
+          /building/.test(layer.id)?'#30334d':'#1e2236'
       layer.paint={...layer.paint,'fill-color':color,'fill-outline-color':color}
     }
     if(layer.type==='line') {
-      const color=/water/.test(layer.id)?'#0a1b2c':/boundary/.test(layer.id)?'#53606a':/casing/.test(layer.id)?'#172831':
-        /motorway/.test(layer.id)?'#465960':'#314450'
+      const color=day?
+        /water/.test(layer.id)?'#b5d6f2':/boundary/.test(layer.id)?'#b2b3cc':/casing/.test(layer.id)?'#cfd3e2':'#ffffff':
+        /water/.test(layer.id)?'#111932':/boundary/.test(layer.id)?'#565574':/casing/.test(layer.id)?'#14172b':
+          /motorway/.test(layer.id)?'#464a66':'#343854'
       layer.paint={...layer.paint,'line-color':color}
     }
   }
@@ -80,7 +107,7 @@ export function highlight(c:Ctx,view:Camera,size:Size,area:District|undefined,zi
     c.save()
     boundary(c,f)
     c.strokeStyle=zipColor
-    c.fillStyle=zipColor+'19'
+    c.fillStyle=zipColor+(view.zoom>=13?'0a':'19')
     c.lineWidth=1.8/f.s
     c.fill(area.path,'evenodd')
     c.stroke(area.path)
@@ -154,11 +181,11 @@ function drawHeat(c:Ctx,pins:Pin[],size:Size,opacity:number,zoom:number,day:bool
 function dotSize(zoom:number) {
   return clamp(2.15+.68*(zoom-8.5),1.35,7.1)
 }
-function paintDots(c:Ctx,pins:Pin[],view:Camera,skin:Skin,data:Inventory,saved:Set<string>) {
+function paintDots(c:Ctx,pins:Pin[],view:Camera,skin:Skin,data:Inventory,saved:Set<string>,ads:Set<string>) {
   const size=dotSize(view.zoom)
   const light=skin.day
-  const spotlight=!!data.chosen || skin.lens==='hiring' || skin.lens==='compare'
-  const outline=light?'#fbfdfd':'#051522'
+  const spotlight=!!data.chosen || data.filtered || skin.lens==='hiring' || skin.lens==='compare'
+  const outline=light?'#ffffff':'#0c0b25'
   const fx=spotlight && data.lit<400
   let last=''
   for(const p of pins) {
@@ -166,34 +193,41 @@ function paintDots(c:Ctx,pins:Pin[],view:Camera,skin:Skin,data:Inventory,saved:S
     const color=palette[bin.color][light?1:0]
     const quiet=!lit && (spotlight || bin.id==='unknown')
     const drive=skin.lens==='drive'
-    const lead=bin.ring && !data.chosen
-    const multiplier=lead?1.08:quiet?0.76:drive?0.75:1
-    const accent=lit && spotlight?1.55:!quiet && bin.count<330?0.7:0
-    const radius=Math.max(1.15,size*multiplier+accent)
+    const lead=bin.ring && (lit || (!data.chosen&&!data.filtered))
+    const special=(bin.id==='equity'||skin.lens==='overview'&&bin.id==='ad') && lit
+    const multiplier=lead?bin.id==='path'?1.35:1.08:quiet?0.76:drive?0.75:bin.id==='office'?.92:1
+    const accent=special?2.6:lit && spotlight?1.55:!quiet && bin.count<330?0.7:0
+    const radius=Math.max(1.12,size*multiplier+accent+(special&&skin.lens==='ownership'?1.4:0))
     if(p.origin) {
       c.globalAlpha=.95
       c.strokeStyle=color;c.lineWidth=1
       c.beginPath();c.moveTo(...p.origin);c.lineTo(x,y);c.stroke()
       last=''
     }
-    if((fx && lit) || saved.has(row.id)) {
+    if((fx && lit) || saved.has(row.id) || special) {
       c.globalAlpha=.25
       c.fillStyle=color
       c.beginPath();c.arc(x,y,radius+4,0,Math.PI*2);c.fill()
       if(saved.has(row.id)) {
-        c.globalAlpha=1;c.strokeStyle=light?'#643c01':'#ffe191';c.lineWidth=1.7
+        c.globalAlpha=1;c.strokeStyle=light?'#795300':'#ffe191';c.lineWidth=1.7
         c.beginPath();c.arc(x,y,radius+2,0,Math.PI*2);c.stroke()
       }
       last=''
     }
-    if(last!==bin.id) {
-      c.globalAlpha=lead?0.84:quiet?(spotlight?0.29:0.68):drive?0.65:0.99
-      c.strokeStyle=bin.ring?color:outline
-      c.lineWidth=bin.ring?1.5:light?1:clamp(radius*.29,.55,1.6)
-      c.fillStyle=bin.ring?outline:quiet && spotlight?palette.neutral[light?1:0]:color
-      last=bin.id
+    const style=bin.id+(lit?'*':'')
+    if(last!==style) {
+      c.globalAlpha=lead?0.84:quiet?(spotlight?0.38:0.72):drive?0.6:0.99
+      c.strokeStyle=lead?color:special?'#272042':outline
+      c.lineWidth=lead?1.5:special?1.25:light?clamp(radius*.38,.65,1.2):clamp(radius*.32,.55,1.6)
+      c.fillStyle=lead?outline:quiet && spotlight?palette.neutral[light?1:0]:color
+      last=style
     }
     c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.fill();c.stroke()
+    if(special && bin.id==='equity' && ads.has(row.id)) {
+      c.fillStyle=palette.hiring[light?1:0]
+      c.beginPath();c.arc(x,y,radius*.52,0,Math.PI*2);c.fill()
+      last=''
+    }
   }
   c.globalAlpha=1
 }
@@ -210,34 +244,40 @@ const places:[string,Point][]=[
   ['Elmhurst',[-87.94,41.9]],['Skokie',[-87.738,42.033]],['Oswego',[-88.35,41.68]],
   ['Frankfort',[-87.848,41.5]],['Hammond',[-87.5,41.605]],['Yorkville',[-88.447,41.642]],
 ]
-function paintNames(c:Ctx,view:Camera,size:Size,data:Inventory,pins:Pin[],day:boolean) {
+function paintNames(c:Ctx,view:Camera,size:Size,data:Inventory,pins:Pin[],day:boolean,reserved:number[][]) {
   const f=frame(view,size)
-  const taken:number[][]=[]
+  const taken=reserved.slice()
   const used=new Set<string>()
   const small=size.width<=800
   function name(label:string,[x,y]:Point,big=false,offset=0,office=false) {
     if(used.has(label) || x<0 || x>size.width || y<0 || y>size.height) return
-    const font=big?(small?14:17):office?12:small?10.5:12.5
+    const font=big?(small?15:19):office?12:small?11:13
     c.font=(big?'750':'650')+' '+font+'px system-ui, sans-serif'
     const w=c.measureText(label).width
-    const ox=big?Math.min(w/2+7,size.width-x-w/2-6):0,oy=big?-5:offset
-    x+=ox;y+=oy
-    if(x-w/2<3 || x+w/2>size.width-2 || y<10 || y>size.height-10)return
-    const spacing=office?9:view.zoom<10?16:12
-    if(taken.some(([a,b,len])=>Math.abs(a-x)<(len+w)/2+spacing && Math.abs(y-b)<font+spacing))return
+    const ox=big?Math.min(w/2+7,size.width-x-w/2-6):0
+    x+=ox
+    if(x-w/2<3 || x+w/2>size.width-2)return
+    const spacing=office?9:view.zoom<10?14:12
+    const shifts=big?[-5,-21,18,34]:office?[offset,-16]:[offset,12,-20,21]
+    const shift=shifts.find(d=>y+d>=10&&y+d<=size.height-10&&!taken.some(([a,b,len,h])=>{
+      if(h!=null)return Math.abs(a-x)<(len+w)/2+3 && Math.abs(b-y-d)<(font+h)/2+2
+      return Math.abs(a-x)<(len+w)/2+spacing && Math.abs(b-y-d)<font+spacing
+    }))
+    if(shift==null)return
+    y+=shift
     taken.push([x,y,w]);used.add(label)
     c.textAlign='center';c.textBaseline='middle'
     c.lineJoin='round'
-    c.strokeStyle=day?'#ffffffec':'#0a1b29ef'
-    c.fillStyle=day?big?'#142d3b':'#354c59':big?'#f3ffff':'#c1d1da'
+    c.strokeStyle=day?'#fffffff4':'#13152bef'
+    c.fillStyle=day?big?'#191835':'#323453':big?'#ffffff':'#dce1f7'
     c.lineWidth=big?4.5:3.5
     c.strokeText(label,x,y);c.fillText(label,x,y)
   }
   if(view.zoom<11) {
-    const [x,y]=f.screen([-87.37,42.05])
-    if(x>0 && x<size.width-405 && y>0 && y<size.height) {
-      c.font='italic 15px Georgia,serif';c.textAlign='center'
-      c.fillStyle=day?'#3c718d':'#759cb6';c.fillText('Lake Michigan',x,y)
+    const [x,y]=f.screen([-87.22,41.945])
+    if(x>0 && x<size.width-78 && y>130 && y<size.height && !reserved.some(([a,b,len])=>Math.abs(a-x)<len/2+66 && Math.abs(b-y)<58)) {
+      c.font='italic 16px Georgia,serif';c.textAlign='center'
+      c.fillStyle=day?'#4773a5':'#8596c7';c.fillText('Lake Michigan',x,y)
     }
   }
   if(view.zoom<13) for(const [text,pos] of places) name(text,f.screen(pos),text==='Chicago',-10)
@@ -252,23 +292,29 @@ function paintNames(c:Ctx,view:Camera,size:Size,data:Inventory,pins:Pin[],day:bo
     name(label.length>29?label.slice(0,28)+'…':label,[x,y],false,18,true)
   }
 }
-export function paint(c:Ctx,view:Camera,size:Size,areas:District[],data:Inventory,pins:Pin[],skin:Skin,saved:Set<string>,route?:CommuteResult) {
+export function paint(c:Ctx,view:Camera,size:Size,areas:District[],data:Inventory,pins:Pin[],skin:Skin,saved:Set<string>,ads:Set<string>,reserved:number[][],field?:Surface,route?:CommuteResult) {
   const f=frame(view,size)
   c.save()
   boundary(c,f)
   c.lineWidth=(view.zoom>10?1.1:.65)/f.s
-  c.strokeStyle=skin.day?'#53778753':'#90b5c34a'
+  c.strokeStyle=skin.day?'#43477466':'#b3bbff63'
+  // Fade the regional tint at street scale so entrances and roads remain readable.
+  const strength=skin.opacity*clamp(1-(view.zoom-12)*.23,.18,1)
   for(const {path,color} of areas) {
-    c.fillStyle=color|| (skin.day?'#2a917d':'#368582')
-    c.globalAlpha=color?skin.opacity:skin.day?0.04:0.12
+    c.fillStyle=color||(skin.day?'#807dc6':'#6767bf')
+    c.globalAlpha=color?strength:skin.day?0.045:0.1
     c.fill(path,'evenodd')
     c.globalAlpha=1
-    c.stroke(path)
+    if(skin.boundaries || skin.shade==='none' || color)c.stroke(path)
   }
   c.restore()
-  if(skin.shade==='heat') drawHeat(c,pins,size,skin.opacity,view.zoom,skin.day)
-  paintDots(c,pins,view,skin,data,saved)
-  if(skin.labels) paintNames(c,view,size,data,pins,skin.day)
+  if(field && skin.shade==='flow')drawSurface(c,view,size,field,skin.day,strength)
+  if(skin.shade==='heat') drawHeat(c,pins,size,strength,view.zoom,skin.day)
+  const boxes=reserved.slice()
+  for(const p of pins)if(p.dot.highlight && (p.dot.bin.id==='equity' || ads.has(p.dot.row.id)))boxes.push([p.x,p.y,11,11])
+  paintDots(c,pins,view,skin,data,saved,ads)
+  const bubbles=drawBubbles(c,view,size,data,skin.bubbles,boxes,skin.day,pins)
+  if(skin.labels) paintNames(c,view,size,data,pins,skin.day,boxes)
   if(route) {
     c.lineCap='round';c.lineJoin='round'
     for(const [idx,leg] of [route.morning,route.evening].entries()) {
@@ -279,9 +325,10 @@ export function paint(c:Ctx,view:Camera,size:Size,areas:District[],data:Inventor
         else c.moveTo(x,y)
       })
       c.lineWidth=7;c.strokeStyle=skin.day?'#ffffff':'#0a1828';c.stroke()
-      c.lineWidth=4;c.strokeStyle=skin.day?(idx?'#af5234':'#006e65'):(idx?'#ffbc6d':'#43eccc')
+      c.lineWidth=4;c.strokeStyle=skin.day?(idx?'#cb5a05':'#5045dc'):(idx?'#ffbc6d':'#a89dff')
       c.stroke()
       c.setLineDash(idx?[]:[5,9])
     }
   }
+  return bubbles
 }

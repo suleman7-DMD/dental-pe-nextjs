@@ -26,15 +26,18 @@ export function useRoute(trip?:Trip) {
   return {route:current?.route,error:current?.error,retry:()=>retry(n=>n+1)}
 }
 export const defaultSchedule={out:'07:30',back:'17:00',days:4}
-export function Commuter({trip,status,setting,place,fit,reset,change,compact,toggle,sample,schedule,update}:{
+export function Commuter({trip,status,setting,place,fit,reset,change,compact,toggle,schedule,update}:{
   trip:Trip;status:ReturnType<typeof useRoute>;setting?:End;place:(end?:End)=>void
-  fit:()=>void;reset:()=>void;change:(t:Trip)=>void;compact:boolean;toggle:()=>void;sample:boolean
+  fit:()=>void;reset:()=>void;change:(t:Trip)=>void;compact:boolean;toggle:()=>void
   schedule:typeof defaultSchedule;update:(s:typeof defaultSchedule)=>void
 }) {
   const {route,error,retry}=status
   const {out,back,days}=schedule
   const result=route?totals(route,days):undefined
   const snap=route?Math.max(route.morning.snapMeters,route.evening.snapMeters):0
+  const prompt=trip.home.example?trip.work.example?'Example trip. Drag home to where you’ll live, then choose an office.':
+    'Example home. Drag it to where you’ll live or search for a ZIP.':trip.work.example?
+    'Example workplace. Choose an office or drag the work pin.':'Drag either pin or choose another office.'
   return <section className="xp-guide xp-glass xp-commuter" data-compact={compact} aria-label="Drive planner">
     <div className="xp-head">
       <button className="xp-heading" aria-label="Drive planner" aria-expanded={!compact} onClick={toggle}>
@@ -42,9 +45,17 @@ export function Commuter({trip,status,setting,place,fit,reset,change,compact,tog
       </button>
       <button className="xp-link" onClick={fit}><Expand size={14}/>Fit pins</button>
     </div>
-    {compact?<button className="xp-summary" onClick={toggle}>{result?<><b>{result[0]} / day</b><span>{result[1]} / week</span><span>{days} days</span></>:error?'Edit route':'Estimating…'}</button>:
+    {compact?<button className="xp-summary" onClick={toggle}>{result?<><b>{result[0]} / day</b><span>{result[1]} / week</span><span>{days} days</span></>:error||trip.work.missing?'Edit route':'Estimating…'}</button>:
       <div className="xp-guide-body">
-        <p className="xp-intro">{sample?'Example trip. ':''}Drag home and work pins. Set departure times.</p>
+        <p className="xp-intro">{prompt}</p>
+        <div role="status">{trip.work.missing?<p className="xp-error">This office is no longer mapped. Tap a new workplace.</p>:
+          result?<div className="xp-totals">{result.map((s,i)=><span key={i}><strong>{s}</strong>{['Daily','Weekly','Monthly'][i]}</span>)}</div>:
+          error?<p className="xp-error">{error} <button className="xp-link" onClick={retry}>Retry</button></p>:<p className="xp-info">Estimating on local roads…</p>}</div>
+        <div className="xp-days">
+          <label>Days / week<select aria-label="Days per week" value={days} onChange={e=>update({...schedule,days:Number(e.target.value)})}>
+            {[1,2,3,4,5,6,7].map(n=><option key={n}>{n}</option>)}</select></label>
+          <label><input type="checkbox" checked={trip.tolls} onChange={e=>change({...trip,tolls:e.target.checked})}/> Avoid tolls</label>
+        </div>
         <div className="xp-stops">{(['home','work'] as const).map((end,i)=>{
           const leg=i?route?.evening:route?.morning
           const Icon=i?BriefcaseBusiness:Home
@@ -57,17 +68,10 @@ export function Commuter({trip,status,setting,place,fit,reset,change,compact,tog
             </div>
             <div className="xp-depart">
               <label>Leave {end}<input type="time" aria-label={'Leave '+end} value={value} onChange={e=>update({...schedule,[i?'back':'out']:e.target.value})}/></label>
-              <span><strong>{leg?travelTime(leg.seconds):'—'}</strong><small>{leg?'Arrive '+clock(value,leg.seconds):'No estimate yet'}</small></span>
+              <span><strong>{leg?travelTime(leg.seconds):'—'}</strong><small>{leg?(leg.meters/1609.344).toFixed(1)+' mi · Arrive '+clock(value,leg.seconds):'No estimate yet'}</small></span>
             </div>
           </div>
         })}</div>
-        <div role="status">{result?<div className="xp-totals">{result.map((s,i)=><span key={i}><strong>{s}</strong>{['Daily','Weekly','Monthly'][i]}</span>)}</div>:
-          error?<p className="xp-error">{error} <button className="xp-link" onClick={retry}>Retry</button></p>:<p className="xp-info">Estimating on local roads…</p>}</div>
-        <div className="xp-days">
-          <label>Days / week<select aria-label="Days per week" value={days} onChange={e=>update({...schedule,days:Number(e.target.value)})}>
-            {[1,2,3,4,5,6,7].map(n=><option key={n}>{n}</option>)}</select></label>
-          <label><input type="checkbox" checked={trip.tolls} onChange={e=>change({...trip,tolls:e.target.checked})}/> Avoid tolls</label>
-        </div>
         <p className="xp-caption">Static road times exclude traffic. Departure changes arrival only. Monthly average uses 52 weeks ÷ 12.</p>
         {snap>=100 && <p className="xp-caption">The route starts or ends up to {Math.round(snap)} m from a pin.</p>}
         <div className="xp-actions">

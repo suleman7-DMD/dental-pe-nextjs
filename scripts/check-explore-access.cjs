@@ -26,6 +26,15 @@ async function test(b) {
     if(results.length)problems.push(label)
   }
   await audit('desktop')
+  await click('Night map')
+  await audit('night')
+  await click('Day map')
+  await click('Filters')
+  await audit('filters')
+  await click('Close filters')
+  await click('Explore highlights')
+  await audit('highlights')
+  await click('Close highlights')
   for(const name of ['Hiring','Market','Compare traits','Drive time']) {
     await click(name)
     if(name==='Drive time')await page.locator('.xp-totals,.xp-error').waitFor({timeout:35000})
@@ -37,10 +46,15 @@ async function test(b) {
     if(issues.length)problems.push([width,...issues])
   }
   await audit('small drive')
-  await click('Practices')
+  await click('Overview')
   await audit('small overview')
   await click('Area guide')
   await audit('small area')
+  await click('People')
+  await audit('people')
+  await click('4 miles')
+  await audit('nearby')
+  await click('More views')
   await click('Compare traits')
   await audit('small traits')
   for(const width of [...widths].reverse()) {

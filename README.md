@@ -1,8 +1,8 @@
 # Chicagoland Dental
 
-[Where to start](https://dental-pe-nextjs.vercel.app/) · [Regional map](https://dental-pe-nextjs.vercel.app/map) · [Full directory](https://dental-pe-nextjs.vercel.app/directory) · [Compare ZIPs](https://dental-pe-nextjs.vercel.app/zips)
+[Explore Chicagoland](https://dental-pe-nextjs.vercel.app/) · [Job and ownership finder](https://dental-pe-nextjs.vercel.app/?explore=0) · [Regional map](https://dental-pe-nextjs.vercel.app/map) · [Full directory](https://dental-pe-nextjs.vercel.app/directory) · [Compare ZIPs](https://dental-pe-nextjs.vercel.app/zips)
 
-Find general dental offices to approach in Chicagoland. Start with three areas, an explanation for each and named offices to investigate. **Save** works on the first screen. Use **Check role** to read the original source or **Office details** for the contact, evidence and a question to ask. Confirm that any vacancy is still open.
+The homepage opens on a map of general dental offices across Chicagoland. **Explore highlights** suggests areas to investigate for work, possible equity and unusually high or low numbers of residents per office. Choose **Find a job** or **Scout ownership** for a shortlist of areas and specific offices. Confirm openings and ownership terms directly.
 
 ## Find a place to start
 
@@ -20,9 +20,10 @@ See [Daily Job Checks](docs/daily-jobs.md) for the public employment contract, d
 
 ## Explore the directory
 
-- Choose **[Explore](https://dental-pe-nextjs.vercel.app/?explore=1)** next to the two search goals for a full map of the directory, including nearby ZIPs. The other goals keep their preferences. Tap a dot for the office, evidence, save button or a drive estimate. On the Practices map, lines connect offices sharing a website domain. Verify business relationships separately.
-- Select a color in **Map key** to highlight a group. Try **Compare traits** to see where two policies overlap. A hollow ring marks a lead. New criteria and products in the public evidence index appear in the pickers on refresh. Each point takes the first matching color in legend order.
-- Hover over a ZIP or tap it for the area guide. Use **Compare** to hold its values as a reference. **Market** compares residents per listed office with median household income. The dashed circle shows the surrounding four miles. Choose another shading or change opacity in the key. The heat map follows highlighted offices at the current zoom.
+- On **[Explore](https://dental-pe-nextjs.vercel.app/)**, each dot is a mapped office. Gold marks current ads. Pink marks a possible buy-in. A pink dot with a gold center has both. Tap for the office, evidence, save button or drive estimate. On the Practices map, lines connect offices sharing a website domain. Verify business relationships separately.
+- The background compares four-mile areas. Warm colors mean more residents per mapped office. Cool colors mean fewer. Blank areas lack a supported comparison. Open **Layers** for ZIP shading, population bubbles, income, age, education and a heat map of highlighted offices. Zoom for office, ad and buy-in counts in view.
+- Hover over a ZIP to preview the **Area guide**. Click or hold on a phone to pin it. Select **4 miles** to see which offices count across ZIP lines. **People** can shade the map by a demographic measure. **Compare** holds an area while you inspect another. Bookmark a pinned area such as [Bloomingdale](https://dental-pe-nextjs.vercel.app/?guide=60108) to reopen it with current data.
+- Select a dot color in **Layers** to highlight a group. **Filters** combines criteria and keeps surrounding offices visible. Each point takes the first matching color in legend order. **Compare traits** shows where two policies overlap. A hollow ring marks a lead. New evidence criteria and products appear on refresh.
 - **Drive time** starts with an example. Drag both pins, tap a stop to place it, or tap an office for work. The estimates use local roads without traffic. Changing departure times changes the arrivals. The weekly total uses your selected days and an average month uses 52 weeks divided by 12. Explore keeps the precise pins in memory until you leave the mode.
 
 - **Directory** searches names, phone numbers, streets, cities and ZIPs. Open an office to see its sources, date, address, phone, directions, website and any supported observations. Use Filters to narrow the list.
@@ -32,7 +33,7 @@ See [Daily Job Checks](docs/daily-jobs.md) for the public employment contract, d
 
 The Explore browser checks use `node scripts/check-explore.cjs http://127.0.0.1:3248` against a running build. Set `OPPORTUNITY_FIXTURES` to the fixture directory with a trailing slash and add `--fixtures` to test fallback behavior locally. The local-only `check-explore-refresh.cjs` verifies edition changes and failed requests in an isolated browser. `check-explore-access.cjs` checks responsive layouts and uses axe-core in the local browser.
 
-The default area uses 269 watched ZIPs. An optional nearby area adds six ZIPs. The **About** panel describes coverage and how to contribute evidence. The former national dashboards have been retired from primary navigation. The deal and research archive remains separate.
+Explore includes the 269 watched ZIPs and six nearby ZIPs. Its population total covers residential areas with an estimate. The job and ownership finder defaults to the watched ZIPs and offers nearby coverage as an option. The **About** panel describes coverage and how to contribute evidence. The deal and research archive remains separate.
 
 ## Interpret the evidence
 

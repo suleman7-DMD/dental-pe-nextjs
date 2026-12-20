@@ -4,6 +4,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { currentSnapshot, currentVersion } from '@/lib/directory/current'
 import { watchedSnapshot } from '@/lib/directory/edition'
 import { removalSummary, type RemovalSummary } from '@/lib/directory/archive'
+import {guideProjection} from '@/lib/opportunities/supply'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -31,12 +32,16 @@ export async function GET(request: Request) {
   try {
     if (new URL(request.url).searchParams.get('removed') === '1') return await history()
     const version = await currentVersion()
-    const includeNearby = new URL(request.url).searchParams.get('nearby') === '1'
-    const stamp = includeNearby ? version.stamp.replace(/"$/, '-expanded"') : version.stamp
+    const params = new URL(request.url).searchParams
+    const includeNearby = params.get('nearby') === '1'
+    const guide = includeNearby && params.get('atlas') === '1'
+    const stamp = includeNearby ? version.stamp.replace(/"$/, guide?'-atlas-1"':'-expanded"') : version.stamp
     const headers = { 'X-Directory-Job-Key': acceptsJobId ? 'v1' : 'none', ETag: stamp, 'Cache-Control': 'private, no-cache, must-revalidate', 'Vary': 'Accept-Encoding' }
     if (request.headers.get('if-none-match') === stamp) return new Response(null, { status: 304, headers })
     const snapshot = await currentSnapshot(version)
-    const body = JSON.stringify(includeNearby ? snapshot : watchedSnapshot(snapshot))
+    // Compute once, after all current corrections and removals. No second
+    // lookup can race the edition pointer between offices and comparisons.
+    const body = JSON.stringify(guide?{...snapshot,guide:guideProjection(snapshot)}:includeNearby?snapshot:watchedSnapshot(snapshot))
     const gzip = (request.headers.get('accept-encoding') ?? '').split(',').some(encoding => {
       const [name,quality] = encoding.trim().split(/\s*;\s*q=/i)
       return name.toLowerCase() === 'gzip' && (quality === undefined || Number(quality) > 0)

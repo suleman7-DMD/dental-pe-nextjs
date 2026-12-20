@@ -19,13 +19,13 @@ export function Lakefront() {
     <circle cx="140" cy="44" r="44" fill="#ffd686" opacity=".10"/>
     <circle cx="140" cy="44" r="34" fill="#ffd686" opacity=".16"/>
     <circle cx="140" cy="44" r="25" fill="#ffda86"/>
-    <path d="M76 27q4 0 6 3 2-3 6-3M183 13q4-1 7 2 2-4 6-4M91 17q3 0 4 2 1-2 4-2" stroke="#d2fff1" strokeLinecap="round" strokeWidth="1.4"/>
-    <path fill="#42978d" d="M16 75h19V61h9v-8h9v6h9v-9h6v-8h5v8h4v-8h7v6h8V33h9v34h8V47h10V35h8v21h7V45h8v18h23V36h10v15h17V30h9v30h5v16Z"/>
-    <path fill="#266967" d="M27 73h24V54h8V39h11v25h4V53h8v3h4V38h5V27h5V15h7v9h5v20h6v15h6V48h9v17h7V54h13l4-30h11l5 35h8V48h11V30l5-5 5 5v17h8v27Z"/>
-    <path d="M97 16V4m5 12V6m53 20V13m7 12V10" stroke="#9bd4c1" strokeWidth="1.8" strokeLinecap="round"/>
+    <path d="M76 27q4 0 6 3 2-3 6-3M183 13q4-1 7 2 2-4 6-4M91 17q3 0 4 2 1-2 4-2" stroke="#efecff" strokeLinecap="round" strokeWidth="1.4"/>
+    <path fill="#8885dd" d="M16 75h19V61h9v-8h9v6h9v-9h6v-8h5v8h4v-8h7v6h8V33h9v34h8V47h10V35h8v21h7V45h8v18h23V36h10v15h17V30h9v30h5v16Z"/>
+    <path fill="#514b9a" d="M27 73h24V54h8V39h11v25h4V53h8v3h4V38h5V27h5V15h7v9h5v20h6v15h6V48h9v17h7V54h13l4-30h11l5 35h8V48h11V30l5-5 5 5v17h8v27Z"/>
+    <path d="M97 16V4m5 12V6m53 20V13m7 12V10" stroke="#bcb5fd" strokeWidth="1.8" strokeLinecap="round"/>
     <path d="M93 32v10m5-21v26m6-17v12m-41 2v5m6 7v6m110-10v6m17-24v10m-43 7 10-10-9-10m9 20-9-10 9-10" stroke="#ffdb92" opacity=".84" strokeDasharray="2 3" strokeWidth="1.5"/>
-    <path d="M0 75h42V64h15v-9h9v14h7V59h6V45h10v26h4V58h7v12h5V52h9v8h11v-7h8v12h10V54h9v6h12V49h8v21h5V57h16V45h13v33H0Z" fill="#123f43"/>
-    <path d="M21 76h185M62 81h33m5 0h46m10 0h37M38 86h29m18 0h25m10 0h13m8 0h20m6 0h32" stroke="#90dcc8" strokeWidth="1.4" strokeLinecap="round" opacity=".64"/>
+    <path d="M0 75h42V64h15v-9h9v14h7V59h6V45h10v26h4V58h7v12h5V52h9v8h11v-7h8v12h10V54h9v6h12V49h8v21h5V57h16V45h13v33H0Z" fill="#201e4c"/>
+    <path d="M21 76h185M62 81h33m5 0h46m10 0h37M38 86h29m18 0h25m10 0h13m8 0h20m6 0h32" stroke="#beb8f8" strokeWidth="1.4" strokeLinecap="round" opacity=".64"/>
     <path d="M115 76h48m-31 5h18m-14 5h10" stroke="#ffda86" strokeWidth="2" strokeLinecap="round"/>
   </svg>
 }
@@ -103,7 +103,7 @@ export function DailyBrief() {
     <button className="jc-banner" aria-label="Daily Job Checks" onClick={()=>jobView(true)}>
       <Lakefront/>
       <span className="jc-banner-title">Daily Job Checks <ArrowRight size={19}/></span>
-      <span className="jc-banner-note">View {results.fresh.length} {results.fresh.length===1?'ad':'ads'}{board.count?' in search':''} · {status}</span>
+      <span className="jc-banner-note">View {results.fresh.length} {results.fresh.length===1?'ad':'ads'}{board.count||prefs.home||prefs.rules.length?' in search':prefs.nearby?' incl. nearby':' in core ZIPs'} · {status}</span>
     </button>
     <div className="jc-spot" onTouchStart={event=>{
       const t=event.touches[0]
