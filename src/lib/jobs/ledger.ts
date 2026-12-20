@@ -46,10 +46,16 @@ const reqs=(a:Ad)=>a.requisition?[a.office+'|'+a.requisition,...(a.employerGroup
 function identify(ad:Ad,old:Entry|undefined,used:Map<string,string>) {
   demand(!old || old.ad.office===ad.office,'identity')
   if(old?.ad.requisition && ad.requisition) demand(old.ad.requisition===ad.requisition,'duplicate')
-  if(old?.ad.status==='confirmed_closed' && active(ad.status)) demand(ad.status==='confirmed_open','source')
+  if(old?.ad.status==='confirmed_closed') {
+    // A job board becoming inaccessible after a closure cannot erase that
+    // confirmation. An unchanged closed record can simply be omitted.
+    demand(ad.status==='confirmed_closed' || ad.status==='confirmed_open','source')
+  }
+  if(old?.ad.lastListed && ad.lastListed) demand(ad.lastListed>=old.ad.lastListed,'order')
+  if(old?.ad.posted && ad.change==='reposted') demand(!ad.posted || ad.posted===old.ad.posted,'conflict')
   if(old && old.ad.binding!==ad.binding) {
     // Only an explicitly reverified office can start a new, separate timeline.
-    demand(ad.sources.some(s=>s.current && s.reliability==='primary'),'identity')
+    demand(ad.sources.some(s=>s.current && s.reliability==='primary' && s.type.startsWith('employer_')),'identity')
   }
   const keys=union(old?.keys ?? [],ad.sources.map(s=>s.key))
   const requisitions=union(old?.requisitions ?? [],reqs(ad))
@@ -68,19 +74,21 @@ function eventFor(ad:Ad,old:Entry|undefined,run:Run,baseline:boolean,legacy:bool
   const after=seen?facts(ad):{status:facts(ad).status}
   const changes=differences(before,after)
   const switched=prev && prev.status!==ad.status
-  const freshFlag=!prev || !legacy || ad.change!==prev.change || prev.posted!==ad.posted
+  const freshFlag=!prev || ad.change!==prev.change || prev.posted!==ad.posted ||
+    (!legacy && (prev.lastListed!==ad.lastListed || prev.lastChanged!==ad.lastChanged))
+  const recent=ad.posted && Date.parse(run.researchAt.slice(0,10))-Date.parse(ad.posted)<7*86_400_000
   let kind:Kind
   if (ad.status!=='ad_visible' && ad.status!=='confirmed_open') {
     if (prev && !switched) return null
     kind=ad.status
-  } else if ((ad.change==='reopened' || prev?.status==='confirmed_closed') && ad.status==='confirmed_open') kind='reopened'
-  else if (ad.change==='reposted' && freshFlag) kind='reposted'
+  } else if ((prev?.status==='confirmed_closed' || (ad.change==='reopened' && (!prev || !active(prev.status)))) && ad.status==='confirmed_open') kind='reopened'
+  else if (ad.change==='reposted' && (!prev || ad.lastListed!==prev.lastListed)) kind='reposted'
   else if (prev && !active(prev.status)) kind='restored'
   else if (ad.status==='confirmed_open' && switched) kind='confirmed_open'
-  else if (ad.change==='posted' && freshFlag) kind='posted'
+  else if (ad.change==='posted' && !prev) kind=recent?'posted':'found'
   else if (prev && changes.length) kind='updated'
   else if (ad.change==='refreshed' && freshFlag) kind='refreshed'
-  else if ((ad.change==='changed' || ad.change==='reopened') && freshFlag) kind='reported'
+  else if ((ad.change==='changed' || (legacy && ad.change==='reopened')) && freshFlag) kind='reported'
   else if (!prev) kind=baseline && ad.change!=='found'?'baseline':'found'
   else return null
   return {kind,job:ad.id,office:ad.office,binding:ad.binding,at:run.researchAt,run:run.id,
@@ -131,21 +139,36 @@ export async function apply(prior:Book|null,pub:Publication,directory:Directory,
   const events:Activity[]=[],touched=new Set<string>()
   let withheld=0
   for(const [i,ad] of rows.entries()) {
-    const p=offices[i]
-    if(!p) {
+    const p=offices[i],old=entries.get(ad.id)
+    if(!p || (legacy && old && (old.ad.binding!==ad.binding || old.ad.office!==ad.office))) {
       // v1 is a read-only snapshot. A directory correction can invalidate one
       // row independently. Omit its data, retaining its last valid observation.
       demand(legacy,'identity')
       withheld++
       continue
     }
-    if(sloop(p) && ad.compensation) {
+    if(legacy && old?.ad.posted && ad.posted && old.ad.posted!==ad.posted) {
+      // A v1 source can replace the date when an ad is refreshed. Retain
+      // the original separately and never promote this as a new position.
+      if(ad.posted>old.ad.posted) {
+        ad.lastListed=ad.posted
+        ad.posted=old.ad.posted
+      } else {
+        ad.posted=null
+        ad.conflicts=['posted']
+      }
+    }
+    if((sloop(p) || (legacy && ad.sources.some(s=>s.key==='cds-flex'))) && ad.compensation) {
       demand(legacy,'conflict')
       delete ad.compensation
-      ad.conflicts=['pay']
+      ad.conflicts=[...(ad.conflicts??[]),'pay']
+    }
+    if(legacy && ad.sources.some(s=>s.key==='cds-sloop') && ad.schedule!=='unspecified') {
+      ad.schedule='unspecified'
+      ad.conflicts=[...(ad.conflicts??[]),'schedule']
     }
     touched.add(ad.id)
-    entries.set(ad.id,nextEntry(ad,entries.get(ad.id),run,used,!prior,legacy,events))
+    entries.set(ad.id,nextEntry(ad,old,run,used,!prior,legacy,events))
   }
   demand(!withheld || touched.size>0,'identity')
   if(run.mode==='snapshot' && run.completeness==='complete' && !withheld) {

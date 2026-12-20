@@ -1,7 +1,7 @@
 import {readFileSync,statSync} from 'node:fs'
 import {decode,demand,packet} from '../../src/lib/jobs/contract'
-import {apply,digest,type Book,type Directory} from '../../src/lib/jobs/ledger'
-import type {JobsData} from '../../src/lib/jobs/public'
+import {apply,digest,fromLegacy,type Book,type Directory} from '../../src/lib/jobs/ledger'
+import {directoryIndex,sloop,type JobsData} from '../../src/lib/jobs/public'
 import {get,liveDirectory,safeExit} from './public'
 
 // Dry-run only. No POST, credentials, candidate content, IDs, path or error
@@ -42,12 +42,21 @@ async function run() {
   } else {
     [directory,previous]=await Promise.all([liveDirectory(),prior()])
   }
+  // Recheck even when an already accepted file is validated after a
+  // directory update. Idempotence in the journal must not mask a stale suite.
+  const lookup=directoryIndex(directory.visible)
+  const ads=input.version===1?input.jobs.map(j=>fromLegacy(j,input.checkedAt.slice(0,10))):input.jobs
+  for(const ad of ads) {
+    const p=await lookup(ad)
+    demand(p,'identity')
+    if(sloop(p)) demand(!ad.compensation,'conflict')
+    if(input.version===1) {
+      if(ad.sources[0].key==='cds-sloop') demand(ad.schedule==='unspecified','conflict')
+      if(ad.sources[0].key==='cds-flex') demand(!ad.compensation,'conflict')
+    }
+  }
   const book=await apply(previous,publication,directory)
   demand(book.latest.withheld===0,'identity')
-  for(const row of input.jobs) {
-    const p=directory.visible.find(o=>o.location_id===row.office)
-    if('advertised' in row && row.advertised) demand(row.source!=='cds-sloop' && !/\bsloop dental\b/i.test(p?.practice_name||''),'conflict')
-  }
   console.log({result:option==='--example'?'synthetic only':book===previous?'already accepted':'checks passed',
     version:input.version,rows:input.jobs.length,sha256})
 }

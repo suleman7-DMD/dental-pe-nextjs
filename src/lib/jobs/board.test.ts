@@ -102,6 +102,12 @@ describe('one evidence model for list, locations and map',()=>{
     expect(event.changes).toEqual([])
     expect(event.improved).toBe(false)
     expect(support(a,p.office).mentoring).toBe(true)
+    p.office.profile.notes![0].text='No mentorship available. There is no possible partnership. Does not report 30 new patients per month.'
+    expect(support(a,p.office)).toMatchObject({mentoring:false,growth:false,volume:false})
+    p.office.profile.notes![0].text='Ad offers mentoring.'
+    p.office.profile.notes![0].date='2024-02-15'
+    expect(support(a,p.office).mentoring).toBe(false)
+    p.office.profile.notes![0].date='2025-10-04'
     p.office.profile.notes![0].scope='practice'
     expect(support(a,p.office).mentoring).toBe(false)
     p.office.profile.notes![0].scope='office'

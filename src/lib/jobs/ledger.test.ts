@@ -52,7 +52,8 @@ describe('consecutive days at one office',()=>{
     expect(old.latest.counts).toMatchObject({expired:1,closed:0})
     const up=await submit(old,5)
     expect(up.events[0].kind).toBe('restored')
-    const ad=await submit(up,6,observation(6,{posted:iso(6).slice(0,10),change:'reposted'}))
+    const ad=await submit(up,6,observation(6,{lastListed:iso(6).slice(0,10),change:'reposted'}))
+    expect(ad.entries[0].ad.posted).toBe(up.entries[0].ad.posted)
     expect(ad.entries[0].reposts).toBe(1)
     expect(ad.entries[0].campaigns).toBe(1)
     const closed=observation(7,{status:'confirmed_closed'})
@@ -90,6 +91,38 @@ describe('consecutive days at one office',()=>{
     const repair=observation(3)
     repair.run.previousComparable=id(1)
     expect((await submit(partial,3,repair)).lastComplete?.id).toBe(id(3))
+  })
+  it('does not count repeated flags or mistakenly call an older discovery a new posting',async()=>{
+    const first=await submit(null,1,observation(1,{posted:'2024-09-28',change:'posted'}))
+    expect(first.events[0].kind).toBe('found')
+    const again=observation(2,{lastListed:'2025-10-05',posted:'2024-09-28',change:'reposted'})
+    const repost=await submit(first,2,again)
+    expect(repost.events[0].kind).toBe('reposted')
+    const repeated=await submit(repost,3,observation(3,{lastListed:'2025-10-05',posted:'2024-09-28',change:'reposted'}))
+    expect(repeated.events).toEqual(repost.events)
+    expect(repeated.entries[0].reposts).toBe(1)
+    const closed=observation(4,{status:'confirmed_closed'})
+    closed.jobs[0].sources[0].type='employer_notice'
+    const filled=await submit(repeated,4,closed)
+    await expect(submit(filled,5,observation(5,{status:'expired'}))).rejects.toThrow('source')
+    const reopen=async(b:Book,i:number)=>{
+      const current=observation(i,{status:'confirmed_open',change:'reopened'})
+      current.jobs[0].sources[0].type='employer_notice'
+      return submit(b,i,current)
+    }
+    const opened=await reopen(filled,5),togetherNextDay=await reopen(opened,6)
+    expect(togetherNextDay.entries[0].campaigns).toBe(2)
+    expect(togetherNextDay.events).toEqual(opened.events)
+  })
+  it('treats a newer v1 listing date separately from the original date',async()=>{
+    const v=legacy()
+    v.jobs[0].posted='2025-09-23'
+    const first=await submit(null,1,v)
+    v.checkedAt=iso(2)
+    Object.assign(v.jobs[0],{posted:'2025-10-05',change:'posted'})
+    const second=await submit(first,2,v)
+    expect(second.entries[0].ad).toMatchObject({posted:'2025-09-23',lastListed:'2025-10-05'})
+    expect(second.events[0].kind).not.toBe('posted')
   })
   it('requires a monotonically advancing run, revision, predecessor and research date',async()=>{
     const a=await submit(null)
@@ -160,10 +193,26 @@ describe('exact location and requisition identity',()=>{
     j.source='cds-sloop'
     j.binding=await officeBinding(dir.visible[0])
     j.advertised=[550,700,'day']
+    j.schedule='full'
     const view=await projection(await apply(null,pub(1,f),dir,now),dir,ok,now)
     expect(view.listings[0].ad.compensation).toBeUndefined()
     expect(view.events[0].changes.find(s=>s.field==='Advertised pay')).toBeUndefined()
     expect(compatibility(view).jobs[0].advertised).toBeNull()
+    expect(compatibility(view).jobs[0].schedule).toBe('unspecified')
+  })
+  it('retains other fresh checks if a legacy source substitutes a freshly hashed suite',async()=>{
+    const v=legacy(),dir=directory(),other=dir.visible[1]
+    v.jobs.push({...v.jobs[0],source:'adp-123457',office:other.location_id!,binding:await officeBinding(other)})
+    const original=await submit(null,1,v)
+    v.checkedAt=iso(2)
+    dir.visible[0].address='123 Example Ave, Ste 303'
+    v.jobs[0].binding=await officeBinding(dir.visible[0])
+    const book=await apply(original,pub(2,v),dir,now)
+    expect(book.latest).toMatchObject({withheld:1,matched:1})
+    expect(book.lastComplete).toEqual(original.latest.run)
+    const view=await projection(book,dir,ok,now)
+    expect(view.receipt.hidden).toBe(1)
+    expect(view.listings.map(l=>l.ad.office)).toEqual([other.location_id])
   })
   it('migrates the same v1 identity to v2 and keeps legacy unknowns unknown',async()=>{
     const f=legacy(), a=await submit(null,1,f)

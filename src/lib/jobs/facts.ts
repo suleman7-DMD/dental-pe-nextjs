@@ -12,7 +12,7 @@ export const activities:Record<Kind,string>={
   reopened:'Employer confirmed reopening',restored:'Ad visible again',updated:'Terms changed',reported:'Update reported',
 }
 export const terms={
-  posted:'Posted',title:'Role',employerGroup:'Group',requisition:'Requisition',schedule:'Schedule',employment:'Employment',days:'Days',shift:'Shift',
+  posted:'Posted',lastListed:'Listing date',title:'Role',employerGroup:'Group',requisition:'Requisition',schedule:'Schedule',employment:'Employment',days:'Days',shift:'Shift',
   hours:'Hours per week',saturdays:'Saturdays per month',advertised:'Advertised pay',guarantee:'Guarantee or draw',duration:'Duration',
   variable:'Variable pay',lab:'Lab fees',bonus:'Signing bonus',ce:'Continuing education',benefits:'Benefits',ownership:'Ownership path',
   timing:'Class of 2027',graduates:'New graduates',future:'Discuss future start',experience:'Experience',residency:'Residency',
@@ -37,6 +37,7 @@ export function facts(a:Ad):Facts {
   if(a.employerGroup) out.employerGroup=readable(a.employerGroup)
   if(a.requisition) out.requisition=a.requisition
   if(a.posted) out.posted=a.posted
+  if(a.lastListed) out.lastListed=a.lastListed
   if(schedules[a.schedule]) out.schedule=schedules[a.schedule]
   if(a.employment) out.employment=readable(a.employment)
   if(a.days) out.days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].filter(d=>(a.days as string[]).includes(d)).join(', ')

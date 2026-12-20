@@ -69,7 +69,9 @@ export const publicJob=z.strictObject({
   days:z.array(z.enum(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])).min(1).max(7).optional(),
   shift:z.strictObject({from:hours,to:hours}).optional(),hoursPerWeek:z.number().min(1).max(100).optional(),
   saturdaysPerMonth:z.int().min(0).max(5).optional(),
-  posted:day.nullable(),firstSeen:day,lastVerified:day.nullable(),lastChanged:day.nullable(),
+  posted:day.nullable().describe('Original posting date only. Null if the board may be showing a refresh.'),
+  lastListed:day.optional().describe('Latest date on the listing, including a documented repost. Does not overwrite the original posting date.'),
+  firstSeen:day,lastVerified:day.nullable(),lastChanged:day.nullable(),
   status:z.enum(states),change:z.enum([...change.options,'reposted']),
   timing,newGrads:yesNo.optional(),futureStart:yesNo.optional(),
   experienceMonths:z.int().min(0).max(600).optional(),residency:z.enum(['required','preferred','not_required']).optional(),
@@ -114,9 +116,10 @@ function verify(v:V2,now:number) {
   if (run.mode==='snapshot' && run.completeness==='complete') demand(jobs.length>0)
   unique(jobs.map(j=>j.id))
   unique(jobs.flatMap(j=>j.sources.map(s=>s.key)))
-  unique(jobs.filter(j=>j.requisition).map(j=>[j.employerGroup || j.office,j.requisition].join('|')))
+  unique(jobs.filter(j=>j.requisition).map(j=>[j.employerGroup && j.employerGroup!=='other_verified_group'?j.employerGroup:j.office,j.requisition].join('|')))
   for (const job of jobs) {
-    demand([job.posted,job.firstSeen,job.lastVerified,job.lastChanged,...job.sources.map(s=>s.checked)].every(v=>!v||v<=date),'future')
+    demand([job.posted,job.lastListed,job.firstSeen,job.lastVerified,job.lastChanged,...job.sources.map(s=>s.checked)].every(v=>!v||v<=date),'future')
+    demand(!job.lastListed || !job.posted || job.posted<=job.lastListed,'order')
     const refs=job.sources.filter(s=>s.current)
     demand(refs.length && refs.every(s=>s.checked===date),'source')
     for (const r of job.sources) {
@@ -132,7 +135,8 @@ function verify(v:V2,now:number) {
     demand(job.firstSeen<=date && (!job.lastVerified || job.lastVerified>=job.firstSeen))
     if(job.change==='posted') demand(job.posted && active(job.status))
     if(job.change==='reopened') demand(job.status==='confirmed_open','source')
-    if(job.change==='reposted') demand(active(job.status) && job.posted,'source')
+    if(job.change==='reposted') demand(active(job.status) && job.lastListed,'source')
+    if(job.change==='refreshed') demand(active(job.status),'source')
     const pay=job.compensation, c=job.clinical
     for(const r of [pay?.advertised,c?.patients,c?.newPatientsPerMonth]) if(r) demand(r.min<=r.max)
     for(const arr of [job.days,pay?.benefits,c?.procedures,c?.technology,job.conflicts,pay?.variable?.map(s=>s.basis)]) if(arr) unique(arr)
@@ -141,7 +145,11 @@ function verify(v:V2,now:number) {
       demand(parts.length && parts.reduce((s,n)=>s+n,0)<=100 && refs.some(primary),'source')
     }
     if(job.employerGroup || (job.ownership && job.ownership!=='none') || pay?.guarantee) demand(refs.some(primary),'source')
-    if(job.sources.some(s=>s.key==='cds-sloop')) demand(!pay,'conflict')
+    if(job.sources.some(s=>s.key==='cds-sloop')) {
+      demand(!pay,'conflict')
+      if(!refs.some(primary)) demand(job.schedule==='unspecified' && !job.days && !job.shift && !job.hoursPerWeek && job.saturdaysPerMonth==null,'conflict')
+    }
+    if(job.sources.some(s=>s.key==='cds-flex') && !refs.some(primary)) demand(!pay,'conflict')
     const conflict=job.conflicts||[]
     if(conflict.includes('pay')) demand(!pay,'conflict')
     if(conflict.includes('schedule')) demand(job.schedule==='unspecified' && !job.days && !job.shift && !job.hoursPerWeek && job.saturdaysPerMonth==null,'conflict')

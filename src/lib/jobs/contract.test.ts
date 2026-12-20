@@ -77,4 +77,14 @@ describe('public scanner contract',()=>{
       expect(packet(v,now)).toEqual(v)
     }
   })
+  it('requires proof of the new listing date for a repost, separately from original posting',()=>{
+    const v=initial()
+    v.jobs[0].change='reposted'
+    expect(()=>packet(v,now)).toThrow('source')
+    v.jobs[0].lastListed='2025-09-27'
+    expect(()=>packet(v,now)).toThrow('order')
+    v.jobs[0].lastListed='2025-10-04'
+    v.jobs[0].posted=null
+    expect(packet(v,now)).toEqual(v)
+  })
 })

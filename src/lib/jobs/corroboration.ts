@@ -1,26 +1,10 @@
 import type {LiveOffice} from '../directory/live-directory'
 import type {ProfileNote} from '../directory/profiles'
-import {adSource} from '../directory/daily-jobs'
-import {sloop,type Ad,type Activity,type Listing} from './public'
+import {sloop,sourceNote,type Ad,type Activity,type Listing} from './public'
 import {terms} from './facts'
 
-// A work note may describe another role at the same street or a standing
-// invitation. Require a single office-scoped ad and the same public source.
 export function sameAd(n:ProfileNote,a:Ad) {
-  if(n.scope!=='office' || n.kind!=='work' || !n.tags.includes('dentist_role')) return false
-  return a.sources.some(s=>{
-    const direct=adSource(s.key)?.[1]
-    if(direct && direct.replace(/\/$/,'')===n.link.replace(/\/$/,'')) return true
-    try {
-      const u=new URL(n.link)
-      if(u.protocol!=='https:') return false
-      if(s.key.startsWith('aspen-')) return u.hostname==='careers.aspendental.com' && u.pathname.split('/').includes(s.key.slice(6))
-      if(s.key.startsWith('hireology-')) return u.hostname==='careers.hireology.com' && u.pathname.split('/').includes(s.key.slice(10))
-      if(s.key.startsWith('indeed-')) return /^(www\.)?indeed\.com$/.test(u.hostname) && u.searchParams.get('jk')===s.key.slice(7)
-      if(s.key.startsWith('djc-')) return u.hostname==='www.dentistjobconnect.com' && u.pathname.startsWith('/job/'+s.key.slice(4)+'/')
-    } catch { return false }
-    return false
-  })
+  return a.sources.some(s=>s.current && sourceNote(n,s))
 }
 export function relatedNote(p:LiveOffice,a:Ad) {
   return p.profile?.notes?.filter(n=>sameAd(n,a)).sort((a,b)=>b.date.localeCompare(a.date))[0]
@@ -32,11 +16,13 @@ export function reconcile(l:Listing,p:LiveOffice):Listing {
   const conflicts=new Set<Conflict>(a.conflicts)
   // Withhold conflicting legacy summaries. A subsequent primary v2 check
   // can supersede an older dated summary. Sloop pay stays suppressed.
-  if(sloop(p) && a.compensation) conflicts.add('pay')
+  const employer=a.sources.some(s=>s.current && s.reliability==='primary' && s.type.startsWith('employer_'))
+  if(a.compensation && (sloop(p) || (!employer && a.sources.some(s=>s.key==='cds-flex')))) conflicts.add('pay')
+  if(a.schedule!=='unspecified' && !employer && a.sources.some(s=>s.key==='cds-sloop')) conflicts.add('schedule')
   if(note && (!a.sources.some(s=>s.current && s.reliability==='primary') || !a.lastVerified || note.date>=a.lastVerified)) {
     const text=note.text
     const posted=/\bposted (\d{4}-\d{2}-\d{2})\b/i.exec(text)?.[1]
-    if(posted && a.posted && a.posted!==posted) conflicts.add('posted')
+    if(posted && a.posted && a.posted!==posted && a.lastListed!==posted) conflicts.add('posted')
     if(a.compensation && /\bno (?:salary (?:figure|amount)|numeric pay|pay rate|compensation figure)\b/i.test(text)) conflicts.add('pay')
     if(a.schedule!=='unspecified' && /\bno (?:compensation figure or )?schedule (?:appears|specified|given|provided)\b/i.test(text)) conflicts.add('schedule')
   }
@@ -70,9 +56,13 @@ export function safeEvent(event:Activity,ad:Ad):Activity {
 // can supplement legacy flags. Keep that evidence labeled and separately dated.
 export function support(ad:Ad,office:LiveOffice) {
   const note=relatedNote(office,ad)
-  const text=note?.text || ''
-  const credible=!!note && !/\b(?:no|without|lacks|unclear|unknown|not)\b[^.]{0,40}\bmentor/i.test(text)
-  const mentoring=credible && !ad.clinical?.mentorship && !ad.conflicts?.some(k=>['mentorship','clinical'].includes(k)) &&
+  const recent=note && ad.lastVerified && Math.abs(Date.parse(ad.lastVerified)-Date.parse(note.date))<=90*86_400_000
+  // Leave a dated review readable, but do not turn negative or stale
+  // statements into search flags. Look at a clause at a time.
+  const text=recent?note.text.split(/(?<=[.!?])\s+|,\s+(?:but|and)\s+(?=no\b)/i)
+    .map(s=>s.replace(/\s+and (?:gives|offers|provides|states) no\b.*/i,''))
+    .filter(s=>!/\b(?:no|without|lacks?|unclear|unknown|not|never|unverified|unconfirmed|unavailable|denies|doesn’t|doesn't)\b/i.test(s)).join(' '):''
+  const mentoring=!ad.clinical?.mentorship && !ad.conflicts?.some(k=>['mentorship','clinical'].includes(k)) &&
     /\boffers mentoring\b|\band mentoring\.|\bMentoring, potential buy-in\b|\bmentorship available\b/i.test(text)
   const growth=!ad.ownership && !ad.conflicts?.includes('ownership') && /\b(?:possible|potential) (?:buy-in|partnership)\b/i.test(text)
   const volume=!ad.conflicts?.includes('clinical') && /\b(?:over |reports )?\d+\+? new[- ]patient(?:s| opportunities) per month\b/i.test(text)

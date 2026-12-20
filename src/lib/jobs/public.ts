@@ -1,5 +1,6 @@
 import {adSource, directOffice, officeBinding} from '../directory/daily-jobs'
 import {safeWebsite} from '../directory/contact'
+import type {ProfileNote} from '../directory/profiles'
 import type {LiveOffice} from '../directory/live-directory'
 import type {Fault, Job, Run, Source, Status} from './contract'
 
@@ -56,16 +57,32 @@ export function overdue(checked:string,now=Date.now()) {
 }
 export const hiring=(l:Listing,now=Date.now())=>liveStatus(l.ad.status) && !overdue(l.observedAt,now)
 export const sloop=(p:LiveOffice)=>/\bsloop dental\b/i.test(p.practice_name || '')
+// A work note may describe another role at the same street or a standing
+// invitation. Require a single office-scoped ad and the same public source.
+export function sourceNote(n:ProfileNote,s:Citation) {
+  if(n.scope!=='office' || n.kind!=='work' || !n.tags.includes('dentist_role')) return false
+  const direct=adSource(s.key)?.[1]
+  if(direct && direct.replace(/\/$/,'')===n.link.replace(/\/$/,'')) return true
+  try {
+    const u=new URL(n.link)
+    if(u.protocol!=='https:') return false
+    if(s.key.startsWith('aspen-')) return u.hostname==='careers.aspendental.com' && u.pathname.split('/').includes(s.key.slice(6))
+    if(s.key.startsWith('hireology-')) return u.hostname==='careers.hireology.com' && u.pathname.split('/').includes(s.key.slice(10))
+    if(s.key.startsWith('indeed-')) return /^(www\.)?indeed\.com$/.test(u.hostname) && u.searchParams.get('jk')===s.key.slice(7)
+    if(s.key.startsWith('djc-')) return u.hostname==='www.dentistjobconnect.com' && u.pathname.startsWith('/job/'+s.key.slice(4)+'/')
+  } catch { return false }
+  return false
+}
 export function officeUrl(p:LiveOffice,kind:Citation['officeLink']) {
+  const work=kind==='work'?p.profile?.notes?.filter(n=>n.kind==='work' && n.scope==='office' && n.tags.includes('dentist_role')):null
   const path=kind==='careers'?p.profile?.resources?.links.jobs:
-    kind==='work'?p.profile?.notes?.find(n=>n.kind==='work')?.link:p.website
+    kind==='work'?(work?.length===1?work[0].link:undefined):p.website
   return safeWebsite(path)
 }
 export function sourceLink(s:Citation,p:LiveOffice) {
   const [name,url]=adSource(s.key) || [{employer_ad:'Employer ad',employer_notice:'Employer notice',
     society:'Society listing',board:'Job board',agency:'Agency ad'}[s.type]]
-  const jobNote=p.profile?.notes?.find(n=>n.kind==='work' && s.key.includes('-') &&
-    n.link.includes(s.key.slice(s.key.indexOf('-')+1)))?.link
+  const jobNote=p.profile?.notes?.find(n=>sourceNote(n,s))?.link
   const adUrl=url || (s.key.startsWith('indeed-')?'https://www.indeed.com/viewjob?jk='+s.key.slice(7):safeWebsite(jobNote))
   const careers=officeUrl(p,'careers') || safeWebsite(p.profile?.notes?.find(n=>n.kind==='work' && n.tags.includes('careers') && !n.tags.includes('dentist_role'))?.link)
   return {name,href:adUrl || (s.officeLink && officeUrl(p,s.officeLink)) || careers || officeUrl(p,'website'),
