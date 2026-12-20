@@ -9,7 +9,7 @@ import type {Board} from '../jobs/use-board'
 import type {Flag} from '@/lib/jobs/board'
 
 export type Editor = 'practice' | 'payment' | 'area' | 'drive'
-export type Sheet = Editor | 'method' | 'saved' | 'menu' | 'search' | 'pin' | 'about' | 'list' | 'colors' | 'compare' | 'roles' | 'job-filters'
+export type Sheet = Editor | 'method' | 'saved' | 'menu' | 'search' | 'pin' | 'about' | 'list' | 'colors' | 'quick' | 'compare' | 'roles' | 'job-filters'
 export interface FinderState {
   board: Board
   hiring: boolean

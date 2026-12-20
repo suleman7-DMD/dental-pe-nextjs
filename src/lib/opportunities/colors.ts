@@ -4,7 +4,7 @@ import type {Finding} from './evidence'
 
 export const themes = {
   job:'Job leads', hiring:'Hiring Now', fit:'My preferences', supply:'Local supply', team:'Practice type',
-  payment:'Insurance & fees', drive:'Drive limits', evidence:'Office evidence',
+  support:'DSO support', development:'Mentorship', payment:'Insurance & fees', drive:'Drive limits', evidence:'Office evidence',
 }
 export type Theme = keyof typeof themes | `fact_${string}`
 export interface Key {color:string; label:string; ring?:boolean}
@@ -51,6 +51,16 @@ function scheme(theme: Theme, search: Search, p: Preferences): {keys: Key[]; gro
   if (theme === 'supply') return {
     keys:[{color:'#245570',label:'Office'}],group:()=>0,hint:'Darker ZIPs have more residents per listed office. Pale gray areas lack comparable evidence.',
   }
+  if (theme === 'support') return {
+    keys:[{color:purple,label:'Local brand'}, {color:blue,label:'Other DSO'}, unknown],
+    group:f => direct(f,'local_support') ? 0 : direct(f,'dso') ? 1 : 2,
+    hint:'Local brand means documented DSO support under a local name. Other DSO includes unknown branding. Gray leaves support open, even for dentist-owned practices.',
+  }
+  if (theme === 'development') return {
+    keys:[{color:green,label:'Office evidence'}, {color:purple,label:'Group lead',ring:true}, unknown],
+    group:f => factLevel(f.row.facts.get('mentorship')),
+    hint:'Office evidence explicitly describes mentoring for dentists. Group programs need local confirmation. Ask who will be there on your clinical days. Check Hiring Now for recently checked ads.',
+  }
   if (theme === 'team') return {
     keys:[{color:purple,label:'FQHC'}, {color:blue,label:'Affiliation'}, {color:green,label:'Independent'},
       {color:orange,label:'Other statement',ring:true},unknown],
@@ -94,15 +104,20 @@ export function mapData(theme: Theme, search: Search, p: Preferences) {
   const legend = [...keys,outside].map(k => ({...k, count:0}))
   const features: GeoJSON.Feature<GeoJSON.Point>[] = []
   const atPin = new Map<string,number>()
-  let missing = 0, approx = 0
-  for (const {row} of search.byId.values()) {
-    if (!row.point) continue
-    const key = row.point.join(',')
-    atPin.set(key, (atPin.get(key) || 0) + 1)
-  }
+  let missing = 0, approx = 0, hidden = 0
+  // A single-fact preview uses the underlying preferences for context. Its
+  // matching list also requires the previewed fact, including related leads.
+  const focus = theme.startsWith('fact_') ? theme.slice(5) : ''
+  const matches = p.matchesOnly && !focus ? new Set(search.matches.map(f => f.row.id)) : undefined
   for (const fit of search.byId.values()) {
     const {row} = fit
+    if (p.matchesOnly && (focus ? !fit.eligible || !row.facts.has(focus) : !matches?.has(row.id))) {
+      hidden++
+      continue
+    }
     if (!row.point) {missing++; continue}
+    const pin = row.point.join(',')
+    atPin.set(pin, (atPin.get(pin) || 0) + 1)
     // Never color an excluded office as a match. Show over-limit drives for
     // context only when the user has explicitly chosen the drive key.
     const contextual = theme === 'drive' && (fit.excluded === 'Over your drive limit' || fit.excluded === 'No trip within 60 min or missing road')
@@ -114,8 +129,9 @@ export function mapData(theme: Theme, search: Search, p: Preferences) {
     features.push({type:'Feature',geometry:{type:'Point', coordinates:row.point},
       properties:{id:row.id, zip:row.zip, name:row.name, color:key.color, value:key.label,
         rank:keys.length-level, ring:!!key.ring, quiet, outside:level === keys.length,
-        hot:theme==='job' && level===0, context:theme==='supply', atPin:atPin.get(row.point.join(','))}})
+        hot:theme==='job' && level===0, context:theme==='supply'}})
   }
-  return {dots:{type:'FeatureCollection' as const,features}, legend:legend.filter(k=>k.count), hint, approx, missing}
+  for (const f of features) f.properties!.atPin = atPin.get(f.geometry.coordinates.join(','))
+  return {hidden,dots:{type:'FeatureCollection' as const,features}, legend:legend.filter(k=>k.count), hint, approx, missing}
 }
-export type MapData = ReturnType<typeof mapData>
+export type MapData = Omit<ReturnType<typeof mapData>, 'hidden'> & {hidden?:number}

@@ -20,6 +20,7 @@ export interface Preferences {
   nearby: boolean
   stronger: boolean
   newOnly: boolean
+  matchesOnly?: boolean
   homes: string[]
   home: string
   morning: number
@@ -29,7 +30,7 @@ export interface Preferences {
 }
 export const defaults: Preferences = {
   goal:'job', rules:[], setting:'all', minIncome:0, maxIncome:0, nearby:false, stronger:false, newOnly:false,
-  homes:[], home:'', morning:30, evening:40, avoidTolls:false, shorter:false,
+  homes:[], home:'', morning:30, evening:40, avoidTolls:false, shorter:false, matchesOnly:false,
 }
 export type Times = Map<string, RoadPair>
 export type Drives = Record<string, Times | undefined>

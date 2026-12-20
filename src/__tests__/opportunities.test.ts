@@ -6,6 +6,7 @@ import {activeProfile, type Profile, type ProfileNote, type PlanIndex, type Plan
 import type {DirectorySnapshot, LiveOffice} from '@/lib/directory/live-directory'
 import {officeCsv} from '@/lib/directory/explore'
 import {mapData} from '@/lib/opportunities/colors'
+import {combinations,requireFacts} from '@/lib/opportunities/quick-searches'
 import {prospects} from '@/lib/opportunities/evidence'
 import {placeTag} from '@/lib/opportunities/map-layers'
 import {readPersonal} from '@/lib/opportunities/storage'
@@ -143,10 +144,12 @@ describe('office-level evidence for recommendations',()=>{
     expect(jobs('lead_role')).toEqual(['senior'])
     expect(jobs('part_time_role')).toEqual(['multi'])
     expect(jobs('full_time_role')).toEqual(['junior','senior'])
-    expect(jobs('dentist_role')).toEqual(['cv','junior','mixed','multi','senior'])
+    expect(jobs('dentist_role')).toEqual(['junior','mixed','multi','senior'])
     expect(idx.byId.get('senior')?.roleInfo?.headline).toContain('8+ years requested')
     expect(idx.byId.get('junior')?.roleInfo?.headline).toBe('Full-time associate role · 1+ year requested')
-    expect(idx.byId.get('cv')?.roleInfo?.rank).toBe(1)
+    expect(idx.byId.get('cv')?.roleInfo).toBeUndefined()
+    expect(idx.byId.get('cv')?.facts.get('dentist_role')?.kind).toBe('lead')
+    expect(idx.byId.get('past')?.roleInfo).toBeUndefined()
     expect(idx.byId.get('multi')?.roleInfo?.experience).toBeUndefined()
     expect(idx.byId.get('mixed')?.roleInfo?.schedule).toBe('')
     expect(idx.byId.get('group')?.facts.get('dentist_role')?.kind).toBe('lead')
@@ -278,7 +281,8 @@ describe.skipIf(!existsSync(dir+'manifest.json'))('fixed public editions',()=>{
       expect(rural.picks).toHaveLength(3)
       expect(rural.ranked.every(m=>m.ruralPct!>=20)).toBe(true)
       expect(rural.byZip.get('60045')?.passed).toBe(false)
-      expect(idx.counts.get('dentist_role')?.documented).toBe(7)
+      // Two historical records describe a CV file and application requirements only.
+      expect(idx.counts.get('dentist_role')?.documented).toBe(5)
       expect(idx.counts.get('roster2')?.documented).toBe(485)
       expect(idx.counts.get('jobs')?.documented).toBe(238)
       expect(idx.rows.filter(r=>r.office.profile?.paymentConflict)).toHaveLength(88)
@@ -302,5 +306,64 @@ describe.skipIf(!existsSync(dir+'manifest.json'))('fixed public editions',()=>{
         expect(result.legend.reduce((sum,k)=>sum+k.count,0)).toBe(idx.rows.length)
       }
     }
+  })
+})
+
+describe('practice evidence shortcuts',()=>{
+  const early = note('work',['dentist_role','recruitment','mentorship','training','new_grad','daily_minimum'],
+    'Full-time associate dentist ad. Mentorship for new graduates and a daily minimum.')
+  const index=createIndex({zips,visible:[
+    office('new',{notes:[early,note('affiliation',['dso','local_brand']),note('payment',['fee_for_service','network'])]}),
+    office('group',{notes:[note('work',['careers','training','mentorship','partnership_path'],'Group program','practice')]}),
+    office('admin',{notes:[note('work',['careers','recruitment'],'Assistant training and dentist applications on file.')]}),
+    office('expired',{notes:[note('history',['recruiting_history','grad_campaign'],'Expired associate dentist role.'),
+      note('work',['careers','recruitment'],'Previously posted a general dentist role.'), note('affiliation',['dso'])]}),
+    office('unresolved'),
+  ]})
+  it('keeps specific dentist ads, broader programs and history separate',()=>{
+    const items=combinations(index,defaults)
+    expect(items.slice(0,3).map(r=>r.count)).toEqual([1,2,1])
+    expect(items.find(r=>r.require.includes('network'))?.count).toBe(1)
+    expect(items.find(r=>r.require.includes('independent'))?.count).toBe(0)
+    expect(index.counts.get('daily_minimum')?.documented).toBe(1)
+    expect(index.counts.get('dentist_role')?.documented).toBe(1)
+    expect(recommend(index,must('grad_campaign')).matches.map(f=>f.row.id)).toEqual(['expired'])
+    expect(recommend(index,must('partnership_path')).matches).toHaveLength(0)
+    expect(recommend(index,must('new_grad')).matches.map(f=>f.row.id)).toEqual(['new'])
+  })
+  it('counts pins after filtering and retains the full area denominator',()=>{
+    const p=requireFacts(defaults,['mentorship'],['mentorship'])!
+    const search=recommend(index,p)
+    const visible=mapData('development',search,p)
+    expect(visible.dots.features.map(f=>f.properties?.atPin)).toEqual([2,2])
+    expect(visible.hidden).toBe(3)
+    expect(visible.legend.map(k=>k.label)).toEqual(['Office evidence','Group lead'])
+    expect(search.picks[0].market.offices).toBe(5)
+    const all=recommend(index,defaults)
+    expect(mapData('development',all,defaults).legend.map(k=>k.count)).toEqual([1,1,3])
+    expect(mapData('support',all,defaults).legend.map(k=>k.count)).toEqual([1,1,3])
+    expect(mapData('fact_mentorship',all,{...defaults,matchesOnly:true}).dots.features).toHaveLength(2)
+    const strict=must('mentorship')
+    expect(mapData('fact_mentorship',recommend(index,strict),{...strict,matchesOnly:true}).dots.features).toHaveLength(1)
+  })
+  it('persists scope, honors exclusions and drive limits and never loosens a required fact',()=>{
+    const base=withRule(must('mentorship'),'independent',{mode:'avoid'})
+    const p=requireFacts({...base,home:'60540',homes:['60540']},['mentorship'],['mentorship'])!
+    expect(requireFacts(p,['independent'])).toBeUndefined()
+    expect(p.rules.find(r=>r.id==='mentorship')?.leads).toBe(false)
+    expect(combinations(index,p,new Map([['new',[1900,1000,10]],['group',[10,10,0]]]))[1].count).toBe(0)
+    const saved=readPersonal(JSON.stringify({searches:[{name:'Interview',preferences:p}]}))
+    expect(saved.searches[0].preferences).toEqual(p)
+    expect(readPersonal('{"prefs":{"matchesOnly":"yes"}}').prefs.matchesOnly).toBe(false)
+    expect(readPersonal('{}').prefs.matchesOnly).toBe(false)
+  })
+  it('treats program-wide products as leads and equipment separately from clinical use',()=>{
+    const eq=note('technology',['equipment'],'CBCT in a registration.')
+    const [r]=prospects([office('facility',{notes:[eq,note('payment',['delta_ppo','dmo','medicare_advantage'],'Named products','practice')]})])
+    expect(r.facts.get('equipment')?.kind).toBe('documented')
+    for(const key of ['operatories','workload','cbct','network']) expect(r.facts.has(key)).toBe(false)
+    for(const key of ['delta_ppo','dmo','medicare_advantage']) expect(r.facts.get(key)?.kind).toBe('lead')
+    expect(activeProfile({notes:[eq]},plans,'2027-04-19',link)?.notes).toHaveLength(1)
+    expect(activeProfile({notes:[eq]},plans,'2027-04-20',link)?.notes).toBeUndefined()
   })
 })

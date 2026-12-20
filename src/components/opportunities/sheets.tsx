@@ -1,7 +1,7 @@
 'use client'
 
 import {useEffect, useMemo, useRef, useState} from 'react'
-import {ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight, MapPin, Scale, Search, Star, Trash2, X} from 'lucide-react'
+import {ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight, ListFilter, MapPin, Scale, Search, Star, Trash2, X} from 'lucide-react'
 import {income, number} from '@/lib/directory/markets'
 import {displayName} from '@/lib/census/display-name'
 import {shortDate} from '@/lib/directory/edition'
@@ -308,6 +308,7 @@ export function MethodSheet() {
 export function MenuSheet() {
   const {close, show, apply} = useFinder()
   return <Panel title="More tools" small close={close}><div className="of-edit of-menu">
+    <button onClick={() => show('quick')}>Quick searches <ListFilter/></button>
     <button onClick={() => show('list')}>All matching offices <ChevronRight/></button>
     <button onClick={() => show('compare')}>Compare areas <Scale/></button>
     <button onClick={() => show('method')}>How recommendations work <ChevronRight/></button>

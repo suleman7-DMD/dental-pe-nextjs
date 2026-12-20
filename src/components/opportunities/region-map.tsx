@@ -67,7 +67,8 @@ function fit(map:MapLibre, zip:string, focus:string, animated:boolean, ctx:Retur
     !region && search.matches.length && (home || prefs.rules.length || prefs.setting !== 'all' || prefs.minIncome || prefs.maxIncome)
       ? search.matches.flatMap(({row})=>row.point?[row.point]:[]) : index.rows.flatMap(row => row.point ? [row.point] : [])
   if (home && !area) xy.push(home)
-  const featured=board.featured?.fit.row.point
+  const featured=board.featured && (!prefs.matchesOnly || search.matches.some(f=>f.row.id===board.featured?.ad.office))
+    ? board.featured.fit.row.point : undefined
   if (!area && !region && small && !hiring && !ctx.preview && prefs.goal==='job' && featured) xy.push(featured)
   if (hiring && !region && !area && board.settings.radius) {
     const ring=circleShape(board.settings.centerZip||prefs.home,board.settings.radius).features[0]
@@ -155,7 +156,8 @@ export function RegionMap(props: Props) {
   const search=useMemo(()=>hiring?jobGeography(base,board.results):base,[base,hiring,board.results])
   const radius=hiring?board.settings.radius:0
   const origin=hiring?board.settings.centerZip || prefs.home:prefs.home
-  const featured=!hiring && !zip && !ctx.preview && prefs.goal==='job' && !focusId ? board.featured:undefined
+  const featured=!hiring && !zip && !ctx.preview && prefs.goal==='job' && !focusId &&
+    (!prefs.matchesOnly || search.matches.some(f=>f.row.id===board.featured?.ad.office)) ? board.featured:undefined
   const [map,setMap]=useState<MapLibre>()
   const [paintedTheme,painted]=useState<Theme>()
   const [failed,fail]=useState(false)

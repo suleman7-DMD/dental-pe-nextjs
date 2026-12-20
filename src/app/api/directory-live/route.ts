@@ -1,3 +1,4 @@
+import { activeProfile } from '@/lib/directory/profiles'
 import { gzipSync } from 'node:zlib'
 import { createServerClient } from '@/lib/supabase/server'
 import { currentSnapshot, currentVersion } from '@/lib/directory/current'
@@ -6,6 +7,13 @@ import { removalSummary, type RemovalSummary } from '@/lib/directory/archive'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
+
+// A publisher must be able to tell whether this deployment would silently
+// discard a whole observation because of its source link. Test the real projection.
+const probeDate = '2026-12-20'
+const reference = 'https://www.indeed.com/viewjob?jk=0123456789abcdef'
+const acceptsJobId = activeProfile({notes: [{kind:'history', scope:'office', tags:['history'],
+  text:'Archived posting', link:reference, date:probeDate}]}, {}, probeDate)?.notes?.[0]?.link === reference
 
 async function history() {
   const db = createServerClient()
@@ -25,7 +33,7 @@ export async function GET(request: Request) {
     const version = await currentVersion()
     const includeNearby = new URL(request.url).searchParams.get('nearby') === '1'
     const stamp = includeNearby ? version.stamp.replace(/"$/, '-expanded"') : version.stamp
-    const headers = { ETag: stamp, 'Cache-Control': 'private, no-cache, must-revalidate', 'Vary': 'Accept-Encoding' }
+    const headers = { 'X-Directory-Job-Key': acceptsJobId ? 'v1' : 'none', ETag: stamp, 'Cache-Control': 'private, no-cache, must-revalidate', 'Vary': 'Accept-Encoding' }
     if (request.headers.get('if-none-match') === stamp) return new Response(null, { status: 304, headers })
     const snapshot = await currentSnapshot(version)
     const body = JSON.stringify(includeNearby ? snapshot : watchedSnapshot(snapshot))

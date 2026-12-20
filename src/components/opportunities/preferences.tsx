@@ -103,7 +103,7 @@ function EvidenceChoices({p, change, practice}: {p:Preferences; change:Edit; pra
   const [filter,setFilter] = useState('')
   const [more,setMore] = useState(false)
   const group = practice ? 'practice' : 'payment'
-  const limit = practice ? 10 : 8
+  const limit = practice ? 13 : 12
   const options = index.options.filter(opt => opt.group === group)
   const products = index.options.filter(opt => opt.group === 'plan' && normalize(opt.label).includes(normalize(filter)))
   const selected = (opt: Criterion) => p.rules.find(r => r.id === opt.id)

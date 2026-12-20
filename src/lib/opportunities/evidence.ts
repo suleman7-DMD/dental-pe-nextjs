@@ -9,6 +9,9 @@ export const practiceTypes = [
   ['independent', 'Independent', 'Only an explicit independence statement qualifies. Private or dentist ownership alone is a lead.'],
   ['multi_dentist', 'Multiple dentists here', 'A team statement about this location. A roster can include visiting dentists.'],
   ['owner_associate', 'Owner + associate', 'An owner and an associate named at this office. Two names alone do not establish their roles.'],
+  ['mentorship', 'Dentist mentorship', 'Explicit mentoring for dentists. Group programs are leads. Ask who supervises your work on each shift.'],
+  ['new_grad', 'New grads welcome', 'Office dentist ad explicitly invites new graduates. Confirm start date and eligibility for 2027.'],
+  ['partnership_path', 'Partnership or buy-in', 'Advertised path to equity. A group program is a lead. Check the buy-in terms and whether this site is available.'],
   ['solo', 'Solo dentist', 'Only an explicit solo practice statement. One name or one procedure is a lead.'],
   ['fqhc', 'FQHC', 'Federally qualified health centers, including designated look-alikes. Community care and sliding fees alone are leads.'],
   ['affiliated', 'Support or group affiliation', 'A named affiliation or support relationship. The legal owner may be different.'],
@@ -28,6 +31,15 @@ export const practiceTypes = [
   ['roster4', '4+ names on the office page', 'Four or more names on one office page. Schedules and roles can differ.'],
   ['dentist_role', 'Dentist role mentioned', 'A dated reference to a dentist role. Confirm availability at this location.'],
   ...roleFilters,
+  ['daily_minimum', 'Daily minimum', 'A dentist ad mentions a daily floor, potentially for a limited period. Check the amount, duration and any clawback.'],
+  ['grad_campaign', 'Past graduate recruiting', 'A previous dentist ad named a graduating class. Check newer listings separately.'],
+  ['saturday', 'Saturday hours', 'May include select or alternating Saturdays. Check the treating dentist’s schedule.'],
+  ['sunday', 'Sunday hours', 'Advertised office hours. Check the dentist’s schedule separately.'],
+  ['evening', 'Evening hours', 'Evidence of evening availability. Confirm specific shifts.'],
+  ['walk_ins', 'Walk-ins', 'Advertised walk-in care. Confirm how emergency cases are distributed.'],
+  ['same_day', 'Same-day restorations', 'Practice statement about same-day dentistry. Check the procedure and available equipment.'],
+  ['cbct', 'CBCT mentioned', 'Explicit practice statement. A device registration alone cannot establish clinical use or training.'],
+  ['equipment', 'Illinois X-ray registration', 'Registered dental equipment at a matched office. Counts cannot establish chairs, services or patient volume.'],
   ['jobs', 'Careers page', 'A place to check for openings. Some pages cover an entire group.'],
   ['operatories', 'Treatment rooms mentioned', 'Read the source to distinguish installed rooms from planned capacity. Neither establishes patient volume.'],
   ['workload', 'Workload mentioned', 'Check the period, unit and whether the number is observed or advertised.'],
@@ -39,6 +51,10 @@ export const paymentTypes = [
   ['out_of_network', 'Out of network', 'An explicit policy. Filing claims alone does not establish network status.'],
   ['ppo', 'PPO mentioned', 'Confirm the specific product and network.'],
   ['network', 'In-network plans mentioned', 'Check the network and dentist. Plans can vary across a group.'],
+  ['claims', 'Claims assistance', 'Filing claims is compatible with being outside a network. Check how benefits are assigned.'],
+  ['delta_ppo', 'Delta Dental PPO named', 'A reviewed statement about this product. Delta Premier and form choices are separate. Confirm network status.'],
+  ['medicare_advantage', 'Medicare Advantage', 'An advertised policy names Medicare Advantage dental coverage. Confirm the exact plan.'],
+  ['dmo', 'DMO named', 'Practice lists a DMO product. Check restrictions and whether a primary office must be selected.'],
   ['hmo', 'HMO mentioned', 'Positive HMO mention. Check the plan and age limits.'],
   ['medicaid_mentioned', 'Medicaid mentioned', 'Age limits and eligibility can vary.'],
   ['adult_medicaid', 'Medicaid for adults', 'An adult policy statement. Confirm individual coverage.'],
@@ -124,9 +140,32 @@ function factsFor(entry: SearchRecord, plans: PlanIndex, shared: number) {
     const has = (tag: string) => n.tags.includes(tag)
     const officeScope = n.scope === 'office'
     if (n.kind === 'payment' || n.kind === 'access') {
-      for (const key of n.tags) if (paymentKeys.has(key)) note(key, n)
+      for (const key of n.tags) if (paymentKeys.has(key)) {
+        const specific = ['delta_ppo','dmo','medicare_advantage'].includes(key)
+        if (!specific || !n.method) note(key, n, labels.get(key), specific && !officeScope)
+      }
       if (['medicaid','adult_medicaid','kids_medicaid'].some(has)) note('medicaid_mentioned', n)
       if (has('community')) note('community_clinic', n, 'Community services', true)
+    }
+    if (n.kind === 'work' && !n.method) {
+      if (has('careers') && !dentistRole(n)) note('dentist_role', n, 'Recruitment history or careers page', true)
+      if (has('mentorship') && has('training')) note('mentorship', n, officeScope ? 'Dentist mentorship' : 'Group mentoring', !officeScope)
+      if (has('partnership_path') && (has('careers') || dentistRole(n))) {
+        note('partnership_path', n, officeScope ? 'Partnership or buy-in' : 'Group partnership program', !officeScope)
+      }
+      if (officeScope && roleInfo?.source === n) {
+        for (const id of ['daily_minimum','new_grad']) if (has(id)) note(id, n)
+      }
+    }
+    if (n.kind === 'history' && officeScope && !n.method && has('recruiting_history') && has('grad_campaign')) {
+      note('grad_campaign', n)
+    }
+    if (n.kind === 'hours') for (const id of ['saturday','sunday','evening']) {
+      if (has(id)) note(id, n, labels.get(id), !officeScope)
+    }
+    if (n.kind === 'care' && has('walk_ins')) note('walk_ins', n, labels.get('walk_ins'), !officeScope)
+    if (n.kind === 'technology') for (const id of ['equipment','cbct','same_day']) {
+      if (has(id)) note(id, n, labels.get(id), !officeScope)
     }
     if (dentistRole(n) && (!officeScope || roleInfo?.source === n)) {
       note('dentist_role', n, 'Dentist role mentioned', !officeScope)
@@ -220,8 +259,8 @@ function factsFor(entry: SearchRecord, plans: PlanIndex, shared: number) {
   if (profile?.resources?.links.jobs) {
     put('jobs', {scope:'practice', kind:'documented', label:'Careers page', detail:'Check which roles and locations are current.',
       url:profile.resources.links.jobs, date:profile.resources.date})
-    lead('dentist_role', facts.get('jobs')!, 'Careers page')
   }
+  if (facts.has('jobs')) lead('dentist_role', facts.get('jobs')!, 'Careers page')
   // Use the public projection after its policy-conflict exclusions. Never
   // resurrect a suppressed listing from provider IDs or proof sources.
   for (const statement of profile?.planStatements || []) {

@@ -133,7 +133,7 @@ function publicNote(n: ProfileNote, today: string, website?: string | null) {
     !Array.isArray(tags) || !tags.length || !tags.every(t => typeof t === 'string' && /^[a-z_]{1,32}$/.test(t)) ||
     typeof text !== 'string' || !text.trim() || text.length > 360 || /https?:\/\/|[<>@]/i.test(text) ||
     (method !== undefined && (method !== 'website' || scope !== 'office' || !sameSite(link,website))) ||
-    !publicLink(link) || !recent(date,today,method ? 45 : TTL[kind])) return []
+    !publicLink(link) || !recent(date,today,method ? 45 : kind==='technology' && tags.includes('equipment') ? 120 : TTL[kind])) return []
   return [{ kind,tags,scope,text,date,link,method }]
 }
 

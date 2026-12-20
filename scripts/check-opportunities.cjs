@@ -95,7 +95,8 @@ async function run(browser,width) {
     const roleRows=dialog.locator('.of-office')
     const roleCount=await roleRows.count()
     expect(roleCount).toBeGreaterThan(0)
-    if(fixtures) expect(roleCount).toBe(7)
+    // The fixed edition includes a CV file and a requirements page with no specific opening.
+    if(fixtures) expect(roleCount).toBe(5)
     await expect(dialog.locator('.of-job-note')).toHaveCount(roleCount)
     await expect(dialog.locator('.of-role-date')).toHaveCount(roleCount)
     await dialog.getByRole('button',{name:/^Associate ·/}).click()

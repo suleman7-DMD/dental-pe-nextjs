@@ -206,7 +206,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     setHover('')
     setTarget(prev=>({key:prev.key+1,id:''}))
     edit(undefined)
-    if (exploring || (next.goal==='scout' && hiring)) navigate({...clearOverlay,explore:null,hiring:null,area:null,map:null})
+    if (exploring || (hiring && (next.goal==='scout' || sheet==='quick'))) navigate({...clearOverlay,explore:null,hiring:null,area:null,map:null})
     else if (sheet && !zip && !office && !wide && history.state?.finderLayer==='sheet') history.back()
     else if (sheet || zip || office) navigate({...clearOverlay,area:null,map:null})
     scroll.current=0
@@ -326,7 +326,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
         {sheet==='roles' && <RoleSheet/>}
         {sheet==='job-filters' && <JobFilters/>}
         {sheet==='compare' && <CompareSheet zip={zip}/>}
-        {sheet==='colors' && <ColorSheet theme={theme} data={dots} choose={chooseTheme}/>}
+        {(sheet==='colors' || sheet==='quick') && <ColorSheet key={sheet} openQuick={sheet==='quick'} theme={theme} data={dots} choose={chooseTheme}/>}
         {sheet==='about' && <About data={data} close={close} review={()=>location.assign('/directory?tab=review')} refresh={retry} refreshing={refreshing}/>}
       </>
       {office && <OfficeDetail key={office} office={current} offices={data.visible} plans={data.plans || {}} market={area} book={book}

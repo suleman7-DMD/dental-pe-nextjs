@@ -40,7 +40,7 @@ export function readPreferences(raw?: Partial<Preferences>): Preferences {
     morning:validLimit(prefs.morning!) ? prefs.morning! : defaults.morning,
     evening:validLimit(prefs.evening!) ? prefs.evening! : defaults.evening,
     stronger:prefs.stronger === true, nearby:prefs.nearby === true, avoidTolls:prefs.avoidTolls === true, newOnly:prefs.newOnly === true,
-    shorter:prefs.shorter === true,
+    shorter:prefs.shorter === true, matchesOnly:prefs.matchesOnly === true,
   }
 }
 

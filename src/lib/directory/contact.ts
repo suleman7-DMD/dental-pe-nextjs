@@ -18,6 +18,10 @@ export function safeWebsite(value?: string | null) {
     if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.port ||
       !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,18}$/.test(u.hostname) ||
       /\.(internal|test|local|onion|example|invalid|localhost)$/.test(u.hostname)) return null
+    // Public job references allow exactly one listing ID. Never pass tracking or applicant parameters.
+    if (u.hostname === 'www.indeed.com' && u.pathname === '/viewjob') {
+      return /^https:\/\/www\.indeed\.com\/viewjob\?jk=[a-f0-9]{16}$/.test(s) ? s : null
+    }
     if (u.search && u.search !== '?lang=en-US' &&
       !/^https:\/\/data\.cityofchicago\.org\/resource\/ydr8-5enu\.json\?permit_=B?\d{9}&\$select=permit_,issue_date,street_number,street_direction,street_name,work_description$/.test(s) &&
       !(u.hostname === 'public.iema.state.il.us' && /^\?facilityId=\d{7}$/.test(u.search))) return null

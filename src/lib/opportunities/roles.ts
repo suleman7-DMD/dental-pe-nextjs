@@ -7,14 +7,14 @@ export const roleFilters = [
   ['lead_role', 'Lead dentist', 'A description of a lead dentist role. Check the responsibilities and experience requested.'],
 ] as const
 
-// The earliest releases used careers/recruitment for multiple professions.
-// A general description of the clinical team is insufficient.
+// Earlier editions predate the dentist_role field. Retain individual
+// recruiting statements about a specific role, never generic CV invitations.
 export function dentistRole(n: ProfileNote) {
-  if (n.kind !== 'work') return false
+  if (n.kind !== 'work' || n.method) return false
   if (n.tags.includes('dentist_role')) return true
-  return n.tags.some(tag => tag === 'recruitment' || tag === 'careers') &&
-    /\b(?:associate|general) dentist (?:role|opportunit(?:y|ies)|position|requirements?)\b/i.test(n.text) &&
-    !/\b(?:no|without|not seeking|does not (?:list|mention|advertise)) (?:an? )?(?:associate|general) dentist/i.test(n.text)
+  return n.scope === 'office' && n.tags.includes('recruitment') &&
+    /\b(?:associate|general) dentist (?:role|position)\b/i.test(n.text) &&
+    !/\b(?:closed|expired|previously|past|no|without|not|on file|assistant|hygienist)\b/i.test(n.text)
 }
 
 // Summarize a SINGLE office-scoped source. Do not combine working hours,
@@ -23,10 +23,10 @@ export function describeRole(n:ProfileNote) {
   if (!dentistRole(n) || n.scope !== 'office') return
   const text = n.text
   const title = text.split(/[.!?]\s/).find(s =>
-    /\b(?:lead dentist|associate(?: dentist)?|general dentist|dentist) (?:role|position|opening|opportunity|job)\b/i.test(s) &&
+    /\b(?:lead dentist|associate(?: dentist)?|general dentist|dentist) (?:role|position|opening|opportunity|job|ad)\b/i.test(s) &&
     !/\b(?:no|without|not|hygienist|assistant|front desk)\b/i.test(s))
-  const lead = /\blead dentist (?:role|position|opening|opportunity|job)\b/i.test(title || '')
-  const associate = /\bassociate(?: dentist)? (?:role|position|opening|opportunity|job)\b/i.test(title || '')
+  const lead = /\blead dentist (?:role|position|opening|opportunity|job|ad)\b/i.test(title || '')
+  const associate = /\bassociate(?: dentist)? (?:role|position|opening|opportunity|job|ad)\b/i.test(title || '')
   const full = /\bfull[ -]time\b/i.test(title || '')
   const part = /\bpart[ -]time\b/i.test(title || '')
   const schedule = full === part ? '' : full ? 'Full-time' : 'Part-time'
@@ -35,7 +35,7 @@ export function describeRole(n:ProfileNote) {
   const file = /keep(?:s|ing)? applications on file/i.test(text)
   const requirements = !title && /dentist requirements/i.test(text)
   const experience = title && !/\b(?:hygienist|assistant|front desk|does not|doesn't)\b/i.test(text) ?
-    /\b(?:asks for|requires|requests) (\d{1,2}\+? years?) of experience\b/i.exec(text)?.[1] : undefined
+    /\b(?:asks for|requires|requests) (\d{1,2}\+? years?) of (?:dental )?experience\b/i.exec(text)?.[1] : undefined
   const rank = file || mismatch || requirements ? 1 : schedule ? 3 : 2
   const headline = file ? 'Keeps dentist applications on file' : mismatch ? 'Dentist role · Confirm work address' :
     requirements ? 'Dentist application requirements' : !title ? 'Dentist role mentioned' :

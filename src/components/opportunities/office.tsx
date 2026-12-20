@@ -126,6 +126,13 @@ function followUp(f: Fit, prefs: Preferences) {
   if (f.row.contact) return 'Confirm the current office and entrance before discussing a role.'
   if (f.row.roleInfo?.mismatch) return 'Which office and suite is this position for? Confirm that the posting is still active before planning a visit.'
   if (f.row.roleInfo?.file || f.row.roleInfo?.requirements) return 'Are you recruiting a dentist for this office now, or collecting applications for later?'
+  const wants = (id:string) => prefs.rules.some(r=>r.id===id && r.mode!=='avoid') && f.row.facts.has(id)
+  if (wants('mentorship') || wants('new_grad')) return 'Could a 2027 graduate start here? Which dentist would work alongside me, how often would we review cases, and is that time protected?'
+  if (wants('partnership_path')) return 'Is buy-in available at this office? What are the eligibility period, valuation method and decision rights?'
+  if (wants('daily_minimum')) return 'How long does the daily minimum last? Is it a recoverable draw, and which lab fees or adjustments come out first?'
+  if (wants('fee_for_service') && wants('network')) return 'Which plans would I join, and would my compensation use full fees, adjusted production or collections?'
+  if (wants('equipment') || wants('workload')) return 'How many patients and assistants would I have on a typical day? Which rooms and imaging equipment are available to associates?'
+  if (wants('local_support') || wants('dso')) return 'Who employs the associate, who supports the office, and who decides treatment plans, scheduling and lab selection?'
   if (f.row.roleInfo?.experience) return 'Is the '+f.row.roleInfo.kind+' position still available here? Is the experience requirement firm, and what schedule would I work?'
   if (f.role) return 'Is the dentist role still available at this location, and which days would I work here?'
   if (f.row.facts.get('fqhc')?.kind==='documented') return 'Who handles dentist hiring for this site, and what is the split between adult and pediatric visits?'
@@ -141,13 +148,28 @@ export function FitSummary({row}: {row:Prospect}) {
   const fit = search.byId.get(row.id)
   if (!fit) return null
   const step = nextStep(fit,prefs)
+  // One ad can support multiple requirements. Keep its wording and source
+  // together without joining evidence of different scope or certainty.
+  const groups = new Map<string,{id:string; labels:string[]}>()
+  for (const r of checks.rules) {
+    const m = row.facts.get(r.id)
+    const key = m?.url ? JSON.stringify([m.kind,m.scope,m.detail,m.url,m.date]) : r.id
+    const group = groups.get(key) || {id:r.id,labels:[]}
+    group.labels.push(index.byOption.get(r.id)?.label || 'Plan unavailable')
+    groups.set(key,group)
+  }
+  const cited = (url:string, detail?:string) => checks.rules.some(r=>{
+    const m=row.facts.get(r.id)
+    return m?.url===url && (detail===undefined || m.detail===detail)
+  })
+  const sameJob = row.work && pairs.some(p=>sameAd(row.work!,p.listing.ad))
   return <section className="dir-section of-fit">
     <h3>{prefs.goal === 'job' ? 'What to ask' : 'What to investigate'}</h3>
     <p>{current.length && prefs.goal==='job' ?
       'Is this role still open at this location? Could I start in summer 2027, and who would mentor me on my scheduled days?':followUp(fit,checks)}</p>
     {fit.excluded && <p className="of-caution">{fit.excluded}</p>}
-    {row.work && !pairs.some(p=>sameAd(row.work!,p.listing.ad)) && <p>{row.work.text}</p>}
-    {step && !step.url.startsWith('tel:') && !(row.work && pairs.some(p=>sameAd(row.work!,p.listing.ad))) && <a className="of-link" target="_blank" rel="noreferrer" href={step.url}>
+    {row.work && !sameJob && !cited(row.work.link,row.work.text) && <p>{row.work.text}</p>}
+    {step && !step.url.startsWith('tel:') && !sameJob && !cited(step.url) && <a className="of-link" target="_blank" rel="noreferrer" href={step.url}>
       {step.text}{prefs.goal==='job' && fit.role && row.work ? ' · Checked ' + shortDate(row.work.date) : ''}<ArrowUpRight size={15}/>
     </a>}
     {prefs.home && prefs.homes.map(zip => {
@@ -157,11 +179,11 @@ export function FitSummary({row}: {row:Prospect}) {
         {pair && <small>Static model without traffic. Up to {pair[2]} m between a pin and its road.</small>}
       </div>
     })}
-    {checks.rules.map(r => {
+    {[...groups.values()].map(r => {
       const match = row.facts.get(r.id)
       const excluded = row.facts.get('excluded_'+r.id)
       return <div className="of-fit-item" key={r.id}>
-        <b>{match?.kind === 'documented' && <Check size={15}/>}{index.byOption.get(r.id)?.label || 'Plan unavailable'}</b>
+        <b>{match?.kind === 'documented' && <Check size={15}/>}{r.labels.join(' · ')}</b>
         {match ? <>
           <p>{match.kind === 'lead' && <strong>Lead only. </strong>}{match.scope === 'practice' && 'Practice-wide. '}{match.detail}</p>
           {match.url && <a className="of-link" href={match.url} target="_blank" rel="noreferrer">Source{match.date && ' · '+shortDate(match.date)}<ExternalLink size={13}/></a>}
