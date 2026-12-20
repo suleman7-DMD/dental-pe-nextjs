@@ -12,6 +12,9 @@ import {normalize} from '@/lib/directory/contact'
 import {defaults, withRule, type Preferences, type Result} from '@/lib/opportunities/recommend'
 import {roleFilters} from '@/lib/opportunities/roles'
 import {DailyLink} from '../jobs/dashboard'
+import {JobBadge,useJobs} from '../jobs/feed'
+import {titles,statuses} from '@/lib/jobs/facts'
+import {hiring,liveStatus} from '@/lib/jobs/public'
 import {Panel} from '../directory/panel'
 import {StagePicker} from '../directory/office-list'
 import {MarketSources} from '../directory/live-summary'
@@ -139,6 +142,7 @@ function SaveSearch() {
 
 export function SavedSheet({offices}: {offices:LiveOffice[]}) {
   const {journal:{value,store},index,close,book,open,saveArea,selectArea,apply,show} = useFinder()
+  const {byId,now,stale,ready}=useJobs()
   const [stage,setStage] = useState('')
   const saved = useMemo(() => new Map(offices.map(o => [o.location_id,o])), [offices])
   const ids = [...book.ids].reverse().filter(id => !stage || (book.stages[id] || 'interested') === stage)
@@ -163,7 +167,21 @@ export function SavedSheet({offices}: {offices:LiveOffice[]}) {
         return <div className="of-saved-row" key={id}>
           {office ? <>
             <button className="of-result-line" onClick={() => open(id)}><span>
-              <strong>{displayName(office)}</strong><small>{office.address} · {office.city}</small></span><ChevronRight size={16}/></button>
+              <strong>{displayName(office)}</strong><small>{office.address} · {office.city}</small>
+              {!book.jobs[id] && <JobBadge id={id}/>}</span><ChevronRight size={16}/></button>
+            {book.jobs[id]?.ids.map(job=>{
+              const pair=byId.get(job)
+              if(!pair || pair.listing.ad.office!==id) return <small className="jc-saved-ad" key={job}>
+                {ready?'Saved ad unavailable. Your bookmark is preserved.':'Checking saved ad…'}</small>
+              const ad=pair.listing.ad
+              const past=stale||!hiring(pair.listing,now)
+              return <button key={job} data-key={job} className="jc-saved-ad" onClick={()=>open(id,job)}>
+                <span><strong>{titles[ad.title]}{ad.requisition && ' · '+ad.requisition}</strong>
+                  <small>{past && liveStatus(ad.status)?'Last known ad':statuses[ad.status]}
+                  {ad.timing==='class2027'?' · Class of 2027':ad.newGrads==='yes'?' · New grads welcome':''}</small></span>
+                <ChevronRight size={15}/>
+              </button>
+            })}
             <StagePicker book={book} id={id}/>
             <button className="of-link" onClick={() => open(id)}>Notes &amp; contact</button>
           </> : <p>Office missing from this edition. Your bookmark is preserved.</p>}

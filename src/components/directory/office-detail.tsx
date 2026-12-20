@@ -132,13 +132,15 @@ function Team({profile}: {profile:Profile}) {
   </section>
 }
 
-export function OfficeDetail({office,offices,plans,book,open,close,map,market,area,summary}: {
-  summary?: ReactNode
+export function OfficeDetail({office,offices,plans,book,open,close,map,market,area,summary,selectedJob}: {
+  summary?: ReactNode;selectedJob?:string
   office?:LiveOffice; offices:LiveOffice[]; plans:PlanIndex; book:Shortlist; market?:Market
   open:(id:string)=>void; close:()=>void; map:(office:LiveOffice)=>void; area:(zip:string)=>void
 }) {
   const [copied,set] = useState('')
   const id = office?.location_id
+  const {pairs}=useOfficeJobs(id || undefined)
+  const job=pairs.find(p=>p.listing.ad.id===selectedJob)?.listing.ad.id
   if (!id || !office?.proof) return <Panel title="Office" close={close}>
     <div className="dir-prose">
       <h2>Office unavailable</h2>
@@ -154,7 +156,7 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
   const website = safeWebsite(office.website)
   const resources = Object.entries(profile?.resources?.links || {}).filter(([,url]) => url !== website)
   return <Panel title="Office" close={close} heading={<EvidenceBadge grade={office.proof.grade}/>}
-    tools={<BookmarkButton book={book} id={id} name={name} label/>}>
+    tools={<BookmarkButton book={book} id={id} name={name} job={job} label/>}>
     <div className="dir-detail">
       <section className="dir-section dir-contact">
         <h2>{name}</h2>
@@ -176,7 +178,7 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
           }}>{copied ? <Check/> : <Clipboard/>}{copied || 'Copy link'}</button>
         </div>
       </section>
-      <OfficeHiring office={office}/>
+      <OfficeHiring office={office} book={book} selected={job}/>
       {summary}
       {book.ids.has(id) && <section className="dir-section dir-private">
         <div className="dir-section-title"><h3>Job search</h3><StagePicker book={book} id={id}/></div>

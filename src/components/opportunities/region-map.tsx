@@ -3,7 +3,9 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import type {Map as MapLibre, MapMouseEvent, GeoJSONSource} from 'maplibre-gl'
-import {ArrowLeft, BriefcaseBusiness, Expand, Home, LocateFixed, Minus, Plus, Shrink, SlidersHorizontal} from 'lucide-react'
+import {ArrowLeft, BriefcaseBusiness, ChevronRight, Expand, Home, LocateFixed, Minus, Plus, Shrink, SlidersHorizontal, X} from 'lucide-react'
+import {BookmarkButton} from '../directory/office-list'
+import {titles} from '@/lib/jobs/facts'
 import {jobGeography} from '@/lib/jobs/map'
 import {loadBasemap} from '@/lib/maps/basemap'
 import {center, circleShape} from '@/lib/opportunities/geography'
@@ -25,6 +27,8 @@ interface Props {
   click:(ids:string[])=>void
   focusId:string
   focusKey:number
+  focusJob?:string
+  clearFocus:()=>void
   selection:string
 }
 interface Tag {label:string; zip:string; point:[number,number]; rank?:number; home?:boolean}
@@ -71,10 +75,10 @@ function fit(map:MapLibre, zip:string, focus:string, animated:boolean, ctx:Retur
   const lon=xy.map(p=>p[0]),lat=xy.map(p=>p[1])
   const west=Math.min(...lon),east=Math.max(...lon),south=Math.min(...lat),north=Math.max(...lat)
   if (west===east && north===south) {map.easeTo({center:[west,north],zoom:area||hiring?12:8.7,duration});return}
-  map.fitBounds([[west,south],[east,north]],{padding,maxZoom:area?14:small?8.65:10,duration})
+  map.fitBounds([[west,south],[east,north]],{padding,maxZoom:area?14:hiring && jobPoints.length<=5 && !region?11.6:small?8.65:10,duration})
 }
 
-function Tags({map, tags, pick, active, highlighted}: {map:MapLibre; tags:Tag[]; pick:(t:Tag)=>void; active:string; highlighted:string}) {
+function Tags({map, tags, pick, active, highlighted,adPins}: {map:MapLibre; tags:Tag[]; pick:(t:Tag)=>void; active:string; highlighted:string;adPins:[number,number][]}) {
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node=root.current
@@ -89,6 +93,12 @@ function Tags({map, tags, pick, active, highlighted}: {map:MapLibre; tags:Tag[];
       const bounds={left:8,top:small?6:12,width:w-16,height:h-(small ? 24 : 50)}
       const anchors=tags.map(t=>map.project(t.point))
       const obstacles=anchors.map(p=>({left:p.x-5,top:p.y-5,width:10,height:10}))
+      // The closest ad can be directly under the home label. Keep those
+      // small targets visible and tappable throughout a pan or zoom.
+      for(const point of adPins) {
+        const p=map.project(point)
+        if(p.x>=0 && p.x<w && p.y>=0 && p.y<h) boxes.push({left:p.x-9,top:p.y-9,width:18,height:18})
+      }
       const order = tags.map((tag,i)=>({tag,i}))
       if (small) order.sort((a,b)=>Number(!!a.tag.home)-Number(!!b.tag.home) ||
         Math.abs(anchors[b.i].y-h/2)-Math.abs(anchors[a.i].y-h/2))
@@ -118,7 +128,7 @@ function Tags({map, tags, pick, active, highlighted}: {map:MapLibre; tags:Tag[];
     const resize=new ResizeObserver(update)
     resize.observe(node)
     return () => {map.off('move',update);resize.disconnect()}
-  },[map,tags])
+  },[map,tags,adPins])
   return <div ref={root} className="of-tags">
     {tags.map(t => <div key={(t.home?'home':'area')+t.zip} className="of-tag" data-home={t.home}
       data-active={t.home || active === t.zip || highlighted === t.zip || (!highlighted && !active && t.rank === 1)}>
@@ -144,6 +154,10 @@ export function RegionMap(props: Props) {
   const host=useRef<HTMLDivElement>(null)
   const latest=useRef({props,ctx})
   const manual=useRef(false)
+  const adPins=useMemo(()=>hiring?[...board.results.offices.values()].flatMap(matches=>{
+    const point=matches[0].fit.row.point
+    return point?[point]:[]
+  }):[],[hiring,board.results.offices])
   const tags=useMemo(()=>{
     const results=zip ? search.results.filter(r=>r.zip===zip) : search.picks.length ? search.picks : search.unranked
     const a:Tag[]=results.flatMap((r,i)=>{
@@ -282,11 +296,16 @@ export function RegionMap(props: Props) {
   const info=hoverInfo && hover===hoverInfo.id && !selection ? hoverInfo : null
   const office=info && search.byId.get(info.id)
   const area=info && search.byZip.get(info.id)
-  const reset=()=>{if (map) fit(map,'','',true,ctx,theme==='supply',true)}
+  const pins=hiring && focusId?board.results.offices.get(focusId):undefined
+  const lead=pins?.find(m=>m.ad.id===props.focusJob) || pins?.[0]
+  const reset=()=>{
+    if(lead) props.clearFocus()
+    else if (map) fit(map,'','',true,ctx,theme==='supply',true)
+  }
   return <section className="of-map" aria-label="Opportunity map" data-loaded={!!map} data-mapped-count={data.dots.features.length} data-theme={theme}>
     <div ref={host} className="of-map-host"/>
     {(!map || paintedTheme!==theme) && <RegionalPreview active={zip} home={prefs.home} offline={failed} supply={theme==='supply'} data={data} search={search} click={click} select={selectArea}/>}
-    {map && paintedTheme===theme && <Tags map={map} tags={tags} pick={pick} active={zip} highlighted={index.byZip.has(hover)?hover:''}/>}
+    {map && paintedTheme===theme && <Tags map={map} tags={tags} adPins={adPins} pick={pick} active={zip} highlighted={index.byZip.has(hover)?hover:''}/>}
     {map && reduced && <span className="of-reduced">Street detail limited</span>}
     {theme==='supply' && zip && search.byZip.get(zip)?.radius && <span className="of-radius">4-mile circle</span>}
     <div className="of-map-tools">
@@ -305,6 +324,16 @@ export function RegionMap(props: Props) {
       {hiring?<SlidersHorizontal size={15}/>:<BriefcaseBusiness size={15}/>} Hiring Now{hiring && ' · '+board.results.offices.size}
     </button>}
     <Legend theme={theme} data={data}/>
+    {lead && <div className="jc-map-lead">
+      <button className="jc-map-office" onClick={()=>ctx.open(focusId,lead.ad.id)}>
+        <strong>{lead.fit.row.name} <ChevronRight size={15}/></strong>
+        <span>{lead.office.address} · {lead.office.city} {lead.fit.row.zip}</span>
+        <span>{titles[lead.ad.title]}{lead.ad.requisition && ' · '+lead.ad.requisition}
+          {lead.fit.drive && ' · '+driveLabel(lead.fit.drive)}{estimated(lead.office)?' · Estimated pin':''}</span>
+      </button>
+      <BookmarkButton book={book} id={focusId} job={lead.ad.id} name={lead.fit.row.name}/>
+      <button className="dir-icon" onClick={props.clearFocus} aria-label="Clear map selection"><X size={18}/></button>
+    </div>}
     {info && map && <div className="of-map-tooltip" style={{left:Math.max(5,Math.min(map.getContainer().clientWidth-255,info.x-125)),
       top:info.y>145?info.y-16:info.y+18,transform:info.y>145?'translateY(-100%)':undefined}}>
       {office && <><small>{info.value}{estimated(office.row.office) ? ' · Estimated pin' : ''}</small><strong>{office.row.name}</strong>

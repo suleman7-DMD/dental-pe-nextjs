@@ -85,8 +85,9 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
   const [hover,setHover] = useState('')
   const [pins,setPins] = useState<string[]>([])
   const [choice,color] = useState<Theme>()
-  const [target,setTarget] = useState({id:'',key:0})
+  const [target,setTarget] = useState<{id:string;key:number;job?:string}>({id:'',key:0})
   const [resume,setResume] = useState(journal.value.recent)
+  const [role,setRole] = useState<{office:string;job:string}>()
   const feed = useRef<HTMLElement>(null)
   const layout = useRef<HTMLDivElement>(null)
   const scroll = useRef(0)
@@ -134,8 +135,9 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
     navigate({sheet:name,office:null},fromMenu && history.state?.finderLayer!=='sheet' ? undefined : 'sheet',fromMenu)
   },[saved,sheet])
   const close=useCallback(()=>closeLayer('sheet',{sheet:null}),[])
-  const open=useCallback((id:string)=>{
+  const open=useCallback((id:string,job?:string)=>{
     announce('')
+    setRole(job?{office:id,job}:undefined)
     setResume('')
     store({recent:id})
     const url = new URL(location.href)
@@ -144,9 +146,9 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
       history.replaceState({finderLayer:history.state?.finderLayer},'',url)
     } else navigate({office:id},'office')
   },[store])
-  const focus=useCallback((id:string)=>{
+  const focus=useCallback((id:string,job?:string)=>{
     if (!index.byId.has(id) && data.visible.some(o=>o.location_id===id)) store({prefs:{...saved,nearby:true}})
-    setTarget(prev=>({key:prev.key+1,id}))
+    setTarget(prev=>({key:prev.key+1,id,job}))
     navigate({...clearOverlay,map:window.innerWidth<=800?'1':new URLSearchParams(location.search).get('map')})
     top()
   },[top,data.visible,index,saved,store])
@@ -271,7 +273,8 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
           {hiring?<Dashboard zip={zip}/>:<Results zip={zip}/>}
         </section>
         <RegionMap theme={theme} data={dots} zip={zip} wide={wide} toggle={toggle} click={click}
-          selection={office} focusId={target.id} focusKey={target.key}/>
+          selection={office} focusId={hiring && !board.results.offices.has(target.id)?'':target.id}
+          focusJob={target.job} focusKey={target.key} clearFocus={()=>setTarget(prev=>({key:prev.key+1,id:''}))}/>
       </main>
       {!!notice && !office && !sheet && <div className="of-toast" role="status"><Check size={18}/><span>{notice}</span>
         <button onClick={()=>{announce('');show('saved')}}>View saved</button>
@@ -291,7 +294,8 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
         {sheet==='about' && <About data={data} close={close} review={()=>location.assign('/directory?tab=review')} refresh={retry} refreshing={refreshing}/>}
       </>
       {office && <OfficeDetail key={office} office={current} offices={data.visible} plans={data.plans || {}} market={area} book={book}
-        open={open} close={()=>closeLayer('office',{office:null})} map={o=>focus(o.location_id!)} area={selectArea}
+        selectedJob={role?.office===office?role.job:undefined}
+        open={open} close={()=>closeLayer('office',{office:null})} map={o=>focus(o.location_id!,role?.office===office?role.job:undefined)} area={selectArea}
         summary={index.byId.has(office) ? <FitSummary row={index.byId.get(office)!}/> : undefined}/>}
     </div>
   </FinderContext.Provider>

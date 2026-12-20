@@ -19,11 +19,11 @@ export function Pagination({page,pages,onChange}: {page:number; pages:number; on
   </nav>
 }
 
-export function BookmarkButton({book,id,name,label}: {book:Shortlist; id:string; name:string; label?:boolean}) {
-  const saved = book.ids.has(id)
+export function BookmarkButton({book,id,name,label,job}: {book:Shortlist; id:string; name:string; label?:boolean;job?:string}) {
+  const saved = job?!!book.jobs[id]?.ids.includes(job):book.ids.has(id)
   return <button type="button" disabled={!book.loaded} className={'dir-bookmark '+(label ? 'dir-plain' : 'dir-icon')}
-    aria-pressed={saved} aria-label={(saved ? 'Unsave ' : 'Save ')+name} title={saved ? 'Remove from saved' : 'Save this office'}
-    onClick={() => book.toggle(id)}><Bookmark fill={saved ? 'currentColor' : 'none'}/>{label && (saved ? 'Saved' : 'Save')}</button>
+    aria-pressed={saved} aria-label={(saved ? 'Unsave ' : 'Save ')+name} title={saved ? 'Remove from saved' : job?'Save this ad and office':'Save this office'}
+    onClick={() => book.toggle(id,job)}><Bookmark fill={saved ? 'currentColor' : 'none'}/>{label && (saved ? 'Saved' : 'Save')}</button>
 }
 
 export function StagePicker({book,id}: {book:Shortlist; id:string}) {

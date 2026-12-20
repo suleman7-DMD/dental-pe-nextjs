@@ -2,6 +2,8 @@
 
 import {ArrowUpRight,Check,ChevronDown,Clock3,History,RefreshCw} from 'lucide-react'
 import type {LiveOffice} from '@/lib/directory/live-directory'
+import type {Shortlist} from '@/lib/directory/shortlist'
+import {BookmarkButton} from '../directory/office-list'
 import {activities,facts,readable,schedules,statuses,terms,titles,type Field} from '@/lib/jobs/facts'
 import {elapsed} from '@/lib/jobs/board'
 import {support} from '@/lib/jobs/corroboration'
@@ -13,7 +15,7 @@ const eventTime=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',yea
 export const stamp=(ts:string)=>checkTime.format(new Date(ts))
 export const shortDay=(s:string)=>eventTime.format(new Date(s.length===10?s+'T12:00:00Z':s))
 export function ReceiptNote() {
-  const {receipt:r,stale,error,loading,retry,busy}=useJobs()
+  const {receipt:r,stale,error,loading,retry,busy,mismatches}=useJobs()
   if(loading) return <p role="status" className="jc-busy"><RefreshCw size={15}/> Checking the daily feed…</p>
   if(!r) return <div className="jc-warning" role="status">Daily job checks unavailable. Your saved work is safe. <button onClick={retry}>Retry</button></div>
   const fault=r.health.problem
@@ -22,6 +24,7 @@ export function ReceiptNote() {
     fault==='rollback'?'An earlier check was restored.':
     fault==='catching_up'?'Catching up on intervening checks.':
     fault?'The newest check could not be accepted. Showing the last successful run.':
+    mismatches?'Some ads are hidden because the office details have changed.':
     stale?'Refresh overdue. Verify these older ads before relying on them.':''
   return <>
     <details className="jc-receipt" data-warning={!!summary}>
@@ -49,7 +52,7 @@ export function EvidenceLink({source,office,full=false}:{source:Citation;office:
   const short=name.split(' · ')[0]
   return <span className="jc-source">
     {href?<a href={href} target="_blank" rel="noreferrer">{label==='View source'?short:label}<ArrowUpRight size={14}/></a>:<span>{name}</span>}
-    {full && <small>{label!=='View source'||short!==name?name+' · ':''}{readable(source.type)}
+    {full && <small>{(label!=='View source'||short!==name) && name!==readable(source.type)?name+' · ':''}{readable(source.type)}
       {source.reliability && ' · '+readable(source.reliability)} · {shortDay(source.checked)}{!source.current?' · Earlier evidence':''}</small>}
   </span>
 }
@@ -92,25 +95,28 @@ export function PayLines({ad}:{ad:Ad}) {
     {!!ad.conflicts?.length && <small className="jc-alert-text">Sources differ on {ad.conflicts.map(k=>k==='posted'?'posting date':k).join(', ')}. Verify with the office.</small>}
   </>
 }
-function JobDetail({pair}:{pair:Pair}) {
+function JobDetail({pair,book,showSave}:{pair:Pair;book:Shortlist;showSave:boolean}) {
   const {listing:l,office}=pair,a=l.ad
   const {now,stale}=useJobs()
   const f=facts(a), info=support(a,office)
-  const omit:Field[]=['title','status','posted','schedule','advertised','guarantee','duration','conflicts']
+  const omit:Field[]=['title','status','posted','lastListed','requisition','schedule','advertised','guarantee','duration','conflicts']
   const remaining=(Object.keys(terms) as Field[]).filter(k=>!omit.includes(k) && f[k])
   const current=!stale && hiring(l,now)
   const age=a.posted && a.lastVerified?elapsed(a.posted,a.lastVerified):undefined
-  return <article className="jc-job">
+  return <article className="jc-job" data-key={a.id}>
     <div className="jc-job-title"><h4>{titles[a.title]}{schedules[a.schedule] && ' · '+schedules[a.schedule]}</h4>
       <span data-past={!current}>{current?statuses[a.status]:liveStatus(a.status)?'Last known ad':statuses[a.status]}</span></div>
-    <p className="jc-sub">{a.posted?'Posted '+shortDay(a.posted):'Posting date unknown'} · Checked {shortDay(l.observedAt)}</p>
+    {a.requisition && <p className="jc-sub">Requisition {a.requisition}</p>}
+    <p className="jc-sub">{a.posted?'Posted '+shortDay(a.posted):'Posting date unknown'}{a.lastListed && ' · Listed '+shortDay(a.lastListed)} · Checked {shortDay(l.observedAt)}</p>
     {!current && <p className="jc-warning">{a.status==='confirmed_closed'?'The employer confirmed closure.':'Current availability is unknown.'} Any terms shown are historical.</p>}
     <JobSignals ad={a} office={office}/>
     <PayLines ad={a}/>
     {info.guarantee && <p>Daily guarantee mentioned. Amount unknown.</p>}
     {a.compensation?.advertised && !a.compensation.guarantee && !info.guarantee && <small>Guaranteed amount unknown.</small>}
     <p className="jc-sub">{!a.newGrads && 'New-grad eligibility unknown. '}{a.timing==='unspecified'?'2027 timing unconfirmed.':'Confirm a specific start date directly.'}</p>
-    <div className="jc-sources">{a.sources.map(s=><EvidenceLink key={s.key} office={office} source={s} full/>)}</div>
+    <div className="jc-sources">{a.sources.map(s=><EvidenceLink key={s.key} office={office} source={s} full/>)}
+      {showSave && <BookmarkButton book={book} id={a.office} job={a.id} name={a.requisition || titles[a.title]} label/>}
+    </div>
     <details className="jc-terms">
       <summary>Terms &amp; evidence <ChevronDown size={15}/></summary>
       <dl>{remaining.map(k=><div key={k}><dt>{terms[k]}</dt><dd>{f[k]}</dd></div>)}
@@ -126,7 +132,7 @@ function JobDetail({pair}:{pair:Pair}) {
     </details>
   </article>
 }
-export function OfficeHiring({office}:{office:LiveOffice}) {
+export function OfficeHiring({office,book,selected}:{office:LiveOffice;book:Shortlist;selected?:string}) {
   const {pairs,history,ready,error}=useOfficeJobs(office.location_id||undefined)
   const {receipt}=useJobs()
   if(!pairs.length) {
@@ -134,11 +140,13 @@ export function OfficeHiring({office}:{office:LiveOffice}) {
     if(ready && office.profile?.notes?.some(n=>n.kind==='work')) return <p className="dir-section jc-sub">No matched ad in the daily checks. A careers page or older mention alone doesn’t establish hiring.</p>
     return null
   }
-  const ordered=[...pairs].sort((a,b)=>Number(liveStatus(b.listing.ad.status))-Number(liveStatus(a.listing.ad.status)))
+  const saved=book.jobs[office.location_id!]?.ids
+  const priority=({listing:{ad}}:Pair)=>Number(ad.id===selected)*4+Number(saved?.includes(ad.id)??false)*2+Number(liveStatus(ad.status))
+  const ordered=[...pairs].sort((a,b)=>priority(b)-priority(a))
   return <section className="dir-section jc-profile">
     <div className="jc-header"><h3><Clock3 size={16}/> Daily Job Checks</h3><small>{pairs.length} {pairs.length===1?'record':'records'}</small></div>
     {(error || receipt?.health.problem) && <p className="jc-warning">Updates limited. Check the dates on each record.</p>}
-    {ordered.map(p=><JobDetail pair={p} key={p.listing.ad.id}/>)}
+    {ordered.map(p=><JobDetail pair={p} book={book} showSave={pairs.length>1 && selected!==p.listing.ad.id} key={p.listing.ad.id}/>)}
     {!!history.length && <details className="jc-timeline">
       <summary><History size={16}/> Hiring history · {history.length} <ChevronDown size={16}/></summary>
       {history.map(e=>{

@@ -73,7 +73,12 @@ function useFeed(offices:LiveOffice[]) {
   const error=isError || matches.isError
   const ready=!!matches.data
   const stale=!!receipt && (receipt.stale || overdue(receipt.run.researchAt,now))
-  return {...combined,receipt,now,stale,error,loading:!ready&&!error,ready,busy:isFetching,retry:()=>void refetch()}
+  const mismatches=useMemo(()=>{
+    if(!ready || !rows) return 0
+    const available=new Set(relevant.map(o=>o.location_id))
+    return rows.filter(l=>available.has(l.ad.office) && !combined.byId.has(l.ad.id)).length
+  },[ready,rows,relevant,combined.byId])
+  return {...combined,receipt,mismatches,now,stale,error,loading:!ready&&!error,ready,busy:isFetching,retry:()=>void refetch()}
 }
 type Feed=ReturnType<typeof useFeed>
 const Context=createContext<Feed|null>(null)

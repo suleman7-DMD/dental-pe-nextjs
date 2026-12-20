@@ -53,9 +53,9 @@ function Card({match:m}:{match:Match}) {
   return <article className="jc-card" data-key={a.id} data-office={a.office} data-active={m.fresh} data-hover={hover===a.office}
     onFocus={()=>setHover(a.office)} onBlur={()=>setHover('')} onMouseEnter={()=>setHover(a.office)} onMouseLeave={()=>setHover('')}>
     <header>
-      <button className="jc-card-title" onClick={()=>open(a.office)}><strong>{fit.row.name}</strong>
+      <button className="jc-card-title" onClick={()=>open(a.office,a.id)}><strong>{fit.row.name}</strong>
         <span>{o.address} · {o.city} {fit.row.zip}</span></button>
-      <BookmarkButton book={book} id={a.office} name={fit.row.name} label/>
+      <BookmarkButton book={book} id={a.office} job={a.id} name={fit.row.name} label/>
     </header>
     <div className="jc-line"><span>{title}{a.requisition?' · '+a.requisition:''}{schedule?' · '+schedule:''}</span>
       {stage && stage!=='interested' && <span className="jc-stage">{stages[stage]}</span>}</div>
@@ -76,9 +76,9 @@ function Card({match:m}:{match:Match}) {
       {a.timing==='class2027'?<p>The ad names your class. Ask about a summer start.</p>:<p>Summer 2027 start unconfirmed.</p>}
     </details>
     <footer>
-      <button className="jc-details" onClick={()=>open(a.office)}>Details &amp; history <ChevronRight size={15}/></button>
+      <button className="jc-details" onClick={()=>open(a.office,a.id)}>Details &amp; history <ChevronRight size={15}/></button>
       <EvidenceLink source={source} office={o}/>
-      {m.fresh && fit.row.point && <button className="jc-pin" onClick={()=>focus(a.office)} title="Show on map" aria-label={'Map '+fit.row.name}><MapPin size={16}/></button>}
+      {m.fresh && fit.row.point && <button className="jc-pin" onClick={()=>focus(a.office,a.id)} title="Show on map" aria-label={'Map '+fit.row.name}><MapPin size={16}/></button>}
     </footer>
   </article>
 }
@@ -106,16 +106,17 @@ function Changes() {
           aria-pressed={c.items===items}><b>{c.items.length}</b> {c.label}</button>)}
       </div>
       {items.slice(0,more).map(({match:m,event:e})=><div className="jc-change-row" key={e.job+e.run}>
-        <button className="jc-event" data-kind={e.kind} onClick={()=>open(e.office)}>
+        <button className="jc-event" data-kind={e.kind} onClick={()=>open(e.office,e.job)}>
         <span className="jc-dot" data-type={needsCheck(e)?'check':newlyListed(e)?'new':'update'}/>
         <span className="jc-event-copy"><span className="jc-event-head">{activities[e.kind]}
           {settings.period!==1 && <time>{shortDay(e.at)}</time>}</span>
           <strong>{m.fit.row.name} <span>· {m.office.city}</span></strong>
+          {m.ad.requisition && <small>{titles[m.ad.title]} · {m.ad.requisition}</small>}
           {e.kind==='posted' && m.ad.posted && m.listing.lastMaterialAt===e.at && <small>{schedules[m.ad.schedule] && schedules[m.ad.schedule]+' · '}Posted {shortDay(m.ad.posted)}</small>}
           <ChangeLines event={e} compact/>
         </span><ChevronRight size={15}/>
         </button>
-        <BookmarkButton book={book} id={e.office} name={m.fit.row.name}/>
+        <BookmarkButton book={book} id={e.office} job={e.job} name={m.fit.row.name}/>
       </div>)}
       {items.length>more?<button className="of-link" onClick={()=>reveal(more+15)}>Show {Math.min(items.length-more,15)} more changes <ChevronDown size={14}/></button>:
         more>2 && items.length>2?<button className="of-link" onClick={()=>reveal(2)}>Show fewer changes</button>:null}
@@ -158,13 +159,13 @@ function Locations({rows}:{rows:Match[]}) {
     <summary><MapPin size={15}/>{rows.length} more {rows.length===1?'office':'offices'} with similar terms <ChevronDown size={15}/></summary>
     <p>These ads share a careers page. Check each worksite separately.</p>
     {rows.map(m=><div key={m.ad.id} onMouseEnter={()=>setHover(m.ad.office)} onMouseLeave={()=>setHover('')}>
-      <button onClick={()=>open(m.ad.office)}>
+      <button onClick={()=>open(m.ad.office,m.ad.id)}>
         <strong>{m.fit.row.name} · {m.office.city}</strong>
         <span>{m.office.address} · {m.fit.row.zip}</span>
         {prefs.home && <span>{driveLabel(m.fit.drive)}</span>}
         {!!m.miles && <span>{m.miles.toFixed(1)} mi from ZIP center</span>}
       </button>
-      <BookmarkButton book={book} id={m.ad.office} name={m.fit.row.name}/>
+      <BookmarkButton book={book} id={m.ad.office} job={m.ad.id} name={m.fit.row.name}/>
     </div>)}
   </details>
 }

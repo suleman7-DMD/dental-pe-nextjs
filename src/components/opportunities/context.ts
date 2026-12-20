@@ -24,11 +24,11 @@ export interface FinderState {
   screens: Screens
   date: string
   selectArea: (zip: string) => void
-  open: (id: string) => void
+  open: (id: string,job?:string) => void
   show: (name: Sheet) => void
   close: () => void
   top: () => void
-  focus: (id: string) => void
+  focus: (id: string,job?:string) => void
   setHover: (id: string) => void
   hover: string
   apply: (prefs: Preferences) => void
