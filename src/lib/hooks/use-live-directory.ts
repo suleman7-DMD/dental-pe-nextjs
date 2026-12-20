@@ -1,22 +1,36 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createBrowserClient } from '@/lib/supabase/client'
 import type { DirectorySnapshot } from '@/lib/directory/live-directory'
 
-export const DIRECTORY_LIVE_KEY = ['directory-live-v1'] as const
-export function useLiveDirectory() {
+export const DIRECTORY_LIVE_KEY = ['directory-live-v3'] as const
+// TanStack can retain a snapshot across views. Keep its ETag for the same lifetime.
+const tags = new WeakMap<DirectorySnapshot, string>()
+export function useLiveDirectory(includeNearby = false) {
   const queryClient = useQueryClient()
+  const key = [...DIRECTORY_LIVE_KEY, includeNearby ? 'expanded' : 'watched']
   const [online, setOnline] = useState(true)
   const [now, setNow] = useState(() => Date.now())
   const query = useQuery<DirectorySnapshot>({
-    queryKey: DIRECTORY_LIVE_KEY,
+    queryKey: key,
     queryFn: async ({ signal }) => {
-      const response = await fetch('/api/directory-live', { cache: 'no-store', signal })
+      const previous = queryClient.getQueryData<DirectorySnapshot>(key)
+      const tag = previous && tags.get(previous)
+      const response = await fetch('/api/directory-live' + (includeNearby ? '?nearby=1' : ''), { cache:'no-store', signal,
+        headers: tag ? { 'If-None-Match': tag } : undefined })
+      if (response.status === 304 && previous && tag) {
+        const refreshed = {...previous, fetchedAt: new Date().toISOString()}
+        tags.set(refreshed, tag)
+        return refreshed
+      }
       if (!response.ok) throw new Error('Refresh unavailable')
-      return response.json()
+      const data = await response.json() as DirectorySnapshot
+      const etag = response.headers.get('ETag')
+      if (etag) tags.set(data, etag)
+      return data
     },
     staleTime: 10_000,
+    structuralSharing: false,
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
@@ -28,26 +42,12 @@ export function useLiveDirectory() {
     window.addEventListener('online', sync)
     window.addEventListener('offline', sync)
     const clock = setInterval(sync, 15_000)
-    // Realtime invalidates the same snapshot; polling remains the guarantee
-    // when the table is not enabled for Postgres change subscriptions.
-    const db = createBrowserClient()
-    let debounce: ReturnType<typeof setTimeout> | undefined
-    const refresh = () => {
-      if (debounce) return
-      debounce = setTimeout(() => {
-        debounce = undefined
-        void queryClient.invalidateQueries({ queryKey: DIRECTORY_LIVE_KEY })
-      }, 1000)
-    }
-    const channel = db.channel('directory-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'directory_web_checks' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'practice_locations' }, refresh)
-      .subscribe()
+    // Poll the edition pointer with ETags. The browser should not subscribe
+    // to raw change records that have not gone through the public projection.
     return () => {
-      clearInterval(clock); clearTimeout(debounce)
+      clearInterval(clock)
       window.removeEventListener('online', sync); window.removeEventListener('offline', sync)
-      void db.removeChannel(channel)
     }
-  }, [queryClient])
-  return { ...query, stale: !online || query.isError || Boolean(query.data && now - new Date(query.data.fetchedAt).getTime() > 60_000) }
+  }, [])
+  return { ...query, stale: !online || query.isError || Boolean(query.data && now - query.dataUpdatedAt > 60_000) }
 }

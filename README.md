@@ -1,149 +1,51 @@
-# Dental PE Intelligence Platform
+# Chicagoland Dental
 
-A market intelligence dashboard tracking private equity consolidation in US dentistry. Built with Next.js 16, Supabase, and deployed on Vercel.
+[Open the directory](https://dental-pe-nextjs.vercel.app) · [Open the map](https://dental-pe-nextjs.vercel.app/map) · [Compare ZIPs](https://dental-pe-nextjs.vercel.app/zips)
 
-**Live:** https://dental-pe-nextjs.vercel.app
+Find general dental offices, explore where they are and keep a short list for a job search. The unit of analysis is one patient-facing office. Different suites can share a building. Individual dentists, other branches of the same brand and plan directory listings are separate concepts.
 
-Monitors **400,962 dental practices** across **290 markets**, **2,512 PE deals**, and provides acquisition risk scoring, market saturation analysis, and career opportunity intelligence for the Chicagoland and Boston metro areas.
+## Explore the directory
 
-## Stack
+- **Directory** searches names, phone numbers, streets, cities and ZIPs. Open an office to see its sources, date, address, phone, directions, website and any supported observations. Use Filters to narrow the list.
+- **Map** shows these same offices. Click a numbered group to zoom, or open a shared pin for the individual offices. Try the layers for residential areas, income, education or residents per listed office. The commute and drive-area tools use a [local road graph](data/routing/README.md). Times are model estimates without live traffic.
+- **Compare ZIPs** shows the effect of geography and denominators. A gap can mean a missing office. Some ZIPs are mailing codes with no corresponding Census area. Treat small samples, residents per office and estimates near ZIP boundaries with care.
+- **Saved** keeps bookmarks, job-search stages and personal notes in local storage for this browser and origin. They are not synced. Clearing site data can remove them. Do not enter patient information. The public directory CSV omits personal notes.
 
-- **Frontend:** Next.js 16 (App Router, React 19, TypeScript 5)
-- **Database:** Supabase (Postgres)
-- **Styling:** Tailwind CSS 4 + shadcn UI
-- **Charts:** Recharts 3
-- **Maps:** Mapbox GL
-- **Tables:** TanStack React Table
-- **State:** TanStack React Query + URL params
-- **Deploy:** Vercel (auto-deploy on push to `main`)
+The default area uses 269 watched ZIPs. An optional nearby area adds six ZIPs. The **About** panel describes coverage and how to contribute evidence. The former national dashboards have been retired from primary navigation. The deal and research archive remains separate.
 
-## Pages
+## Interpret the evidence
 
-| Route | Page | Description |
-|-------|------|-------------|
-| `/` | **Home** | 8 KPI cards (deals, sponsors, practices, corporate %, retirement risk, YTD), 6 navigation cards, recent deals, data freshness |
-| `/deal-flow` | **Deal Flow** | 2,512 PE deals — timeline, top sponsors/platforms, state choropleth, searchable table with CSV |
-| `/market-intel` | **Market Intel** | Tiered consolidation analysis (high-confidence ~2.3% vs all-signals ~9.9%), DSO penetration table, ZIP scores, city practice tree, consolidation map, ownership breakdown with per-classification counts |
-| `/buyability` | **Buyability** | Data-driven acquisition scoring — 4 category KPIs (Acquisition Targets, Dead Ends, Job Targets, Specialists), 25-row paginated table with filters |
-| `/job-market` | **Job Market** | Career opportunity finder — living location selector, density maps, practice directory with 4 tabs, retirement risk signals, DSO penetration |
-| `/research` | **Research** | Deep dives — PE sponsor profiles, platform profiles, state analysis, SQL explorer with presets |
-| `/system` | **System** | Pipeline health — data source coverage, freshness timestamps, completeness bars, pipeline logs, manual entry forms |
+An office can have a practice website, a dated review, or corroborating public records. These describe the evidence available for a contact. They do not guarantee current operation, a live phone, a hiring decision or network status. Distinct offices at one address are especially worth checking.
 
-## Key Data
+Office facts and group statements have different scopes. A team page can describe a whole group. A one-person page does not prove sole ownership. A careers link is a place to check for jobs. An insurer directory entry may refer to a particular dentist and plan only. Confirm participation directly. Unsubstantiated revenue, staff, ownership, opening dates and editorial claims are excluded from the current directory.
 
-| Source | Records | What It Provides |
-|--------|---------|-----------------|
-| NPPES (CMS) | 400,962 practices | Federal dental provider registry — NPI, name, address, taxonomy |
-| Data Axle | 2,992 enriched | Revenue, employees, year established, lat/lon, parent company, EIN |
-| PESP | ~1,200 deals | PE deal announcements from activist research org |
-| GDN | ~800 deals | DSO deal roundups from industry publication |
-| PitchBook | ~500 deals | PE deal data from financial research platform |
-| ADSO | 408 locations | DSO office locations scraped from member websites |
-| ADA HPI | 918 benchmarks | State-level DSO affiliation rates by career stage (2022-2024) |
-| Census ACS | 279 ZIPs | Population and median household income by ZIP |
+Population and income use Census ACS 2020–24 estimates for ZIP Code Tabulation Areas. The ZIP employment comparison uses employer establishments in NAICS 621210, including specialty offices. These have a different scope from the directory. See [the reproducible Census build](scripts/build-zip-areas.py), [land use](docs/land-use-map.md) and the in-app layer notes for units and limitations.
 
-## Entity Classification
+## Maintain the app
 
-11-type classification system for dental practices (replaces legacy 3-value `ownership_status`):
+The [pipeline repository](https://github.com/suleman7-DMD/dental-pe-tracker/tree/main/directory) handles source refreshes, entity resolution, reviews, public facts, audits and publication. The frontend reads a versioned edition and eligible newer corrections from Supabase. It validates the content hash and schema before displaying the data. Incomplete reads fail closed and an open browser keeps its last successful view. The foreground client rechecks the edition about every 15 seconds with conditional requests.
 
-| Category | Types | Count (watched ZIPs) |
-|----------|-------|---------------------|
-| **Solo** | solo_established, solo_new, solo_inactive, solo_high_volume | 4,908 |
-| **Group** | family_practice, small_group, large_group | 5,364 |
-| **Corporate** | dso_regional, dso_national | 1,392 |
-| **Other** | specialist, non_clinical | 2,363 |
+1. Use Node 24 and install packages with `npm ci`.
+2. Configure `.env.local` with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for a project with the current directory schema, a published edition and review tables. Keep secret and service-role keys out of public variables. No map token is required for the default directory.
+3. Run `npm run dev` to develop. For a release, run the checks below, then start the production server.
 
-### Tiered Consolidation
+~~~sh
+npm test -- --maxWorkers=1
+npx tsc --noEmit
+npm run build
+npm start
+~~~
 
-Analysis on 2026-03-15 revealed that **92% of dso_regional** classifications were triggered by shared phone numbers alone — a weak signal that often just means multiple dentists at the same address, not a DSO.
+In a second terminal, use Playwright Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to a local Chrome executable. Run the browser checks against a working server with a current release.
 
-| Tier | Count | % of 14,027 | Signal |
-|------|-------|-------------|--------|
-| **High-confidence corporate** | 328 | **2.3%** | Real DSO brands + EIN clusters + DSO specialists |
-| **Including phone signals** | 1,392 | **9.9%** | Adds 1,091 practices sharing a phone # |
+~~~sh
+node scripts/check-directory.cjs http://localhost:3000
+node scripts/check-land-use-map.cjs http://localhost:3000
+node scripts/check-socioeconomic-map.cjs http://localhost:3000
+node scripts/check-catchment-map.cjs http://localhost:3000
+node scripts/check-commute-planner.cjs http://localhost:3000
+~~~
 
-The dashboard shows both tiers: primary KPI at 2.3%, secondary note at 9.9% with explanation. Phone-only dso_regional practices are queued for reclassification back to small_group/large_group.
+The project uses Next.js App Router, React, TypeScript, Supabase, TanStack Query and MapLibre. Main code lives in `src/components/directory`, `src/lib/directory`, `src/app/api/directory-live`, `src/app/job-market/_components/practice-density-map.tsx` and `src/lib/maps`. The street map uses OpenFreeMap and OpenStreetMap contributors. Derived road data and its license are in `data/routing`.
 
-## Market Metrics
-
-- **DLD (Dentist Location Density):** GP offices per 10,000 residents (national avg ~6.1)
-- **Buyable Practice Ratio:** % of GP offices that are solo_established, solo_inactive, or solo_high_volume
-- **Corporate Share:** % of GP offices classified as dso_regional or dso_national
-- **Market Type:** 9 classifications (e.g., corporate_dominant, growing_undersupplied, balanced_mixed)
-- **Buyability Score:** 0-100 acquisition likelihood per practice
-- **Retirement Risk:** 226 independent practices established before 1995
-
-## Metro Coverage
-
-**Chicagoland** (269 ZIPs across 7 sub-zones): West Loop/South Loop, Woodridge, Bolingbrook, Naperville, Schaumburg, Joliet, Aurora
-**Boston Metro** (21 ZIPs)
-
-## Setup
-
-### Prerequisites
-- Node.js 18+
-- Supabase project with populated database
-- Mapbox access token
-
-### Environment Variables
-
-Create `.env.local`:
-```
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-NEXT_PUBLIC_MAPBOX_TOKEN=your-mapbox-token
-```
-
-### Install & Run
-
-```bash
-npm install
-npm run dev     # http://localhost:3000
-```
-
-### Build & Deploy
-
-```bash
-npm run build   # TypeScript check + production build
-npm start       # Production server
-```
-
-Push to `main` → Vercel auto-deploys in ~90s.
-
-## Data Pipeline
-
-The Python scraper pipeline (separate repo: `dental-pe-tracker/scrapers/`) populates Supabase:
-
-1. **Weekly cron** (Sunday 8am): Scrape PESP, GDN → Import PitchBook → Scrape ADSO → Download ADA HPI → Classify DSOs → Score ZIPs → Sync to Supabase
-2. **Monthly** (first Sunday 6am): Download NPPES federal provider data updates
-3. **Manual**: Data Axle CSV imports, PitchBook deal imports
-
-All queries paginated — Supabase's 1000-row default limit is handled throughout. Sync uses incremental strategies — only changed rows are pushed to Supabase.
-
-## Project Structure
-
-```
-src/
-├── app/                    # Next.js App Router pages
-│   ├── api/                # Route handlers (deals, practices, sql-explorer, watched-zips)
-│   ├── deal-flow/          # Deal tracking page + 6 components
-│   ├── market-intel/       # Market analysis page + 4 components
-│   ├── buyability/         # Acquisition scoring page + shell
-│   ├── job-market/         # Career opportunities page + 9 components (most complex)
-│   ├── research/           # Deep dive page + 4 components
-│   └── system/             # System health page + 5 components
-├── components/
-│   ├── charts/             # 8 Recharts wrappers (bar, donut, scatter, histogram, etc.)
-│   ├── data-display/       # DataTable, KpiCard, StatusBadge, ConfidenceStars
-│   ├── filters/            # FilterBar, MultiSelect, DateRangePicker, SearchInput
-│   ├── layout/             # Sidebar, StickySectionNav
-│   ├── maps/               # Mapbox GL container
-│   └── ui/                 # shadcn base components
-├── lib/
-│   ├── constants/          # Entity classifications, colors, design tokens, locations
-│   ├── hooks/              # useSidebar, useUrlFilters, useSectionObserver
-│   ├── supabase/           # Client setup + query functions (all paginated)
-│   ├── types/              # TypeScript interfaces (ZipScore: 40+ fields)
-│   └── utils/              # Formatting, scoring, CSV export
-└── providers/              # React Query + Sidebar context providers
-```
+Vercel deploys the frontend from the main branch. Publishing a new office edition does not require a frontend deployment when the schema is unchanged. Confirm the edition ID on the live API, open an office and check both a map layer and a road estimate after a release.

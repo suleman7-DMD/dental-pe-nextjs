@@ -1,0 +1,9 @@
+{
+  "source": "https://download.geofabrik.de/north-america/us/illinois.html",
+  "dataAsOf": "2026-12-18T21:21:19Z",
+  "license": "© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright",
+  "vertices": 2472151,
+  "directedEdges": 4893016,
+  "restrictedTurns": 14186,
+  "sha256": "ffcbf0aff519f913798760f607dad75999e5b8053e56f6e0bfaf7b67224f2d43"
+}

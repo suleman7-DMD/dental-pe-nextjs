@@ -1,3 +1,5 @@
+import type { Profile, PlanIndex } from './profiles'
+import type { OfficeProof, PostalClass, Precision, ReviewLead } from './edition'
 import type { Practice } from '@/lib/types'
 import type { DirectoryWebCheck } from '@/lib/supabase/queries/directory-web-checks'
 import { applyWebChecks } from './web-checks'
@@ -8,7 +10,10 @@ export type LiveOffice = Pick<Practice, 'location_id' | 'npi' | 'practice_name' 
   provider_npis?: string[]
   year_established?: number | null
   /** Set when coordinates come from the address geocode snapshot, not the stored record. */
-  coord_source?: 'census_geocoder'
+  coord_source?: 'census_geocoder' | Precision
+  proof?: OfficeProof
+  profile?: Profile
+  archive?: { reason: string | null; date: string }
   /** The exact directory address those geocoded coordinates were matched from. */
   coord_address?: string
 }
@@ -39,6 +44,7 @@ function streetKey(value: string) {
 }
 export function mapIssue(p: LiveOffice): 'removed' | 'address_changed' | 'missing_coordinates' | null {
   if (p.web_check?.effect === 'removed') return 'removed'
+  if (p.proof && p.coord_address && p.coord_address !== p.address) return 'address_changed'
   // Coordinates geocoded from the current (corrected) address already follow the move.
   if (p.coord_source === 'census_geocoder' && p.coord_address === p.address) return getOfficeCoordinates(p) ? null : 'missing_coordinates'
   const check = p.web_check
@@ -55,7 +61,10 @@ export function summarizeDirectory(rows: LiveOffice[]) {
 export interface DirectorySnapshot {
   visible: LiveOffice[]
   removed: LiveOffice[]
-  zips: { zip: string; city: string }[]
+  zips: { zip: string; city: string; facilities?: number; leads?: number; nearby?: boolean; postal?: PostalClass | null }[]
+  edition?: {revision: string; asOf: string; sources: Record<string,number>; previousRemoved: number}
+  review?: ReviewLead[]
+  plans?: PlanIndex
   fetchedAt: string
   latestCheckAt: string | null
 }

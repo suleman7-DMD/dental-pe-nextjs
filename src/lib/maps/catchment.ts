@@ -1,12 +1,12 @@
 import type { LiveOffice } from '@/lib/directory/live-directory'
 import { mapRoster, mapState } from './directory-map'
 import { getOfficeCoordinates } from '@/lib/utils/directory-visibility'
-import { tierToBucket, type HeadlineBucket } from '@/lib/census/ownership-truth'
+import { profileSignals } from '@/lib/directory/profiles'
 
 export type Area = GeoJSON.Polygon | GeoJSON.MultiPolygon
 export type Contour = GeoJSON.Feature<Area, { contour: number }>
 export type CatchmentNode = { name: string; lon: number; lat: number }
-export type CatchmentGeometry = { type: 'FeatureCollection'; features: Contour[]; generatedAt: string }
+export type CatchmentGeometry = { type: 'FeatureCollection'; features: Contour[]; generatedAt: string; source?: 'osm' | 'mapbox'; roadDate?: string; snapMeters?: number }
 export type Anchor = [lon: number, lat: number, tract: number, population: number, housing: number, tracked: number]
 export interface DemandTract {
   id: string; name: string; county: string
@@ -127,29 +127,35 @@ export function summarizeDemand(area: Area, data: DemandDataset) {
 }
 export type DemandSummary = ReturnType<typeof summarizeDemand>
 
-export function summarizeSupply(area: Area, rows: LiveOffice[], year = new Date().getFullYear()) {
+export function officeEvidence(p: LiveOffice) {
+  const flags = profileSignals(p.profile)
+  return {
+    jobs: flags.has('jobs'),
+    teamPages: flags.has('team_link'),
+    roster2: flags.has('roster2'),
+    payment: flags.get('payment') === 'office',
+    solo: flags.get('solo') === 'office',
+    membership: flags.get('membership') === 'office',
+    weekend: ['saturday','sunday','weekend'].some(id => flags.get(id) === 'office'),
+  }
+}
+
+export function summarizeSupply(area: Area, rows: LiveOffice[]) {
   const inside = pointTest(area), roster = mapRoster(rows)
   const unique = [...new Map(roster.mapped.map(p => [p.location_id, p])).values()]
   const offices = unique.filter(p => { const c = getOfficeCoordinates(p)!; return inside(c.lon, c.lat) })
-  const confirmed = offices.filter(p => mapState(p) === 'confirmed')
-  const unresolved = offices.filter(p => mapState(p) === 'unresolved').length
+  const confirmed = offices.filter(p => ['direct','reviewed','confirmed'].includes(mapState(p)))
+  const unresolved = offices.filter(p => ['supported','unresolved'].includes(mapState(p))).length
   const unchecked = offices.length - confirmed.length - unresolved
-  const ids = new Set<string>()
-  let linkedOffices = 0, established = 0, ageKnown = 0, multiProvider = 0
-  const ownership: Record<HeadlineBucket, number> = { true_solo_owner_operated: 0, dentist_owned_not_solo: 0, dso_pe_corporate: 0, institutional: 0, unresolved: 0 }
-  for (const p of confirmed) {
-    const npis = p.provider_npis?.filter(npi => /^\d{10}$/.test(npi)) ?? []
-    if (npis.length) { linkedOffices++; npis.forEach(npi => ids.add(npi)); if (new Set(npis).size > 1) multiProvider++ }
-    const bucket = tierToBucket(p.ownership_tier)
-    ownership[bucket]++
-    if (bucket === 'true_solo_owner_operated' || bucket === 'dentist_owned_not_solo') {
-      if (p.year_established && p.year_established > 1800 && p.year_established <= year) {
-        ageKnown++; if (p.year_established <= year - 30) established++
-      }
+  const signals = { jobs:0, teamPages:0, roster2:0, payment:0, solo:0, membership:0, weekend:0 }
+  for (const office of offices) {
+    const evidence = officeEvidence(office)
+    for (const k of Object.keys(signals) as (keyof typeof signals)[]) {
+      if (evidence[k]) signals[k]++
     }
   }
   return { confirmed: confirmed.length, unresolved, unchecked, possible: offices.length,
-    offices, ownership, linkedProviders: ids.size, linkedOffices, multiProvider, established, ageKnown,
+    offices, signals,
     unmappedRegion: roster.missing + roster.moved }
 }
 export type SupplySummary = ReturnType<typeof summarizeSupply>

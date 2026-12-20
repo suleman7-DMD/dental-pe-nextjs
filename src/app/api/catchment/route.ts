@@ -1,3 +1,4 @@
+import { localCatchment, RouteGap } from '@/lib/maps/road-network'
 import { validContours, validNode } from '@/lib/maps/catchment'
 
 export const maxDuration = 30
@@ -7,6 +8,17 @@ export async function GET(request: Request) {
   const lat = params.has('lat') ? Number(params.get('lat')) : NaN
   const lon = params.has('lon') ? Number(params.get('lon')) : NaN
   if (!validNode({ lat, lon })) return Response.json({ error: 'Choose a node within the Chicagoland research region.' }, { status: 400 })
+  if (params.get('provider') !== 'mapbox') {
+    try {
+      const area = await localCatchment({lat,lon})
+      if (!validContours(area)) throw new Error('Invalid driving areas')
+      return Response.json(area, {headers:{'Cache-Control':'private, max-age=3600'}})
+    } catch (e) {
+      if (e instanceof RouteGap) return Response.json({error:e.message}, {status:422})
+      return Response.json({error:'Road data unavailable. Please retry.'}, {status:503})
+    }
+  }
+  // Only for legacy Mapbox SDK clients. MapLibre uses the local road network.
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN
   if (!token) return Response.json({ error: 'Drive-time routing is not configured.' }, { status: 503 })
   const query = new URLSearchParams({ contours_minutes: '10,15', polygons: 'true', denoise: '1', generalize: '30', access_token: token })

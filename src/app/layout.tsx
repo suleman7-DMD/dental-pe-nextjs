@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { DM_Sans, Inter, JetBrains_Mono } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryProvider } from "@/providers/query-provider";
-import { SidebarProvider } from "@/providers/sidebar-provider";
-import { Sidebar } from "@/components/layout/sidebar";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -25,12 +23,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Dental PE Intelligence",
-  description:
-    "Private equity consolidation intelligence for US dentistry. Track deals, monitor markets, score acquisitions.",
-  icons: {
-    icon: "/favicon.ico",
-  },
+  title: "Chicagoland Dental Directory",
+  description: "Find general dental offices across Chicagoland. Search the map, compare ZIP codes and save a shortlist.",
 };
 
 export default function RootLayout({
@@ -44,18 +38,7 @@ export default function RootLayout({
         className={`${dmSans.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased bg-[#FAFAF7]`}
       >
         <QueryProvider>
-          <SidebarProvider>
-            <TooltipProvider delay={200}>
-              <div className="flex h-screen overflow-hidden">
-                <Sidebar />
-                <main className="flex-1 overflow-y-auto scrollbar-thin">
-                  <div className="mx-auto max-w-[1400px] px-4 py-6 md:px-6 lg:px-8">
-                    {children}
-                  </div>
-                </main>
-              </div>
-            </TooltipProvider>
-          </SidebarProvider>
+          <TooltipProvider delay={200}>{children}</TooltipProvider>
         </QueryProvider>
       </body>
     </html>

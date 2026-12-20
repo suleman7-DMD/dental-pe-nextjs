@@ -1,25 +1,15 @@
 'use client'
+import { STREET_STYLE } from '@/lib/maps/basemap'
+import type maplibregl from 'maplibre-gl'
 
 import { useMemo, useEffect, useRef } from 'react'
 import { SectionHeader } from '@/components/data-display/section-header'
-import { MapContainer } from '@/components/maps/map-container'
 import { DataTable } from '@/components/data-display/data-table'
 import type { Deal } from '@/lib/supabase/queries/deals'
 import { escapeHtml } from '@/lib/utils/escape-html'
 
 interface StateChoroplethProps {
   deals: Deal[]
-}
-
-// US state FIPS codes for GeoJSON matching
-const STATE_FIPS: Record<string, string> = {
-  AL: '01', AK: '02', AZ: '04', AR: '05', CA: '06', CO: '08', CT: '09', DE: '10',
-  DC: '11', FL: '12', GA: '13', HI: '15', ID: '16', IL: '17', IN: '18', IA: '19',
-  KS: '20', KY: '21', LA: '22', ME: '23', MD: '24', MA: '25', MI: '26', MN: '27',
-  MS: '28', MO: '29', MT: '30', NE: '31', NV: '32', NH: '33', NJ: '34', NM: '35',
-  NY: '36', NC: '37', ND: '38', OH: '39', OK: '40', OR: '41', PA: '42', RI: '44',
-  SC: '45', SD: '46', TN: '47', TX: '48', UT: '49', VT: '50', VA: '51', WA: '53',
-  WV: '54', WI: '55', WY: '56',
 }
 
 export function StateChoropleth({ deals }: StateChoroplethProps) {
@@ -44,64 +34,45 @@ export function StateChoropleth({ deals }: StateChoroplethProps) {
     return stateDeals[0].deals
   }, [stateDeals])
 
-  // Mapbox choropleth
+  // Census cartographic boundaries use the standard two-letter postal code.
   useEffect(() => {
     if (!mapRef.current || stateDeals.length === 0) return
 
-    let map: mapboxgl.Map | null = null
+    let map: maplibregl.Map | null = null
 
     const init = async () => {
-      const mapboxgl = (await import('mapbox-gl')).default
-      await import('mapbox-gl/dist/mapbox-gl.css')
+      const maplibregl = (await import('maplibre-gl')).default
+      await import('maplibre-gl/dist/maplibre-gl.css')
 
-      mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? ''
 
-      map = new mapboxgl.Map({
+      map = new maplibregl.Map({
         container: mapRef.current!,
-        style: 'mapbox://styles/mapbox/light-v11',
+        style: STREET_STYLE,
         center: [-98.5, 39.8],
         zoom: 3.5,
-        attributionControl: false,
+        attributionControl: {compact: true},
         interactive: true,
       })
 
       map.on('load', () => {
         if (!map) return
 
-        // Build state-level deal counts expression
-        const stateMap = new Map(stateDeals.map(s => [STATE_FIPS[s.state], s.deals]))
-
-        // Add US states source
-        map.addSource('states', {
-          type: 'vector',
-          url: 'mapbox://mapbox.boundaries-adm1-v4',
-        })
-
-        // Create a match expression for fill color
-        const colorExpression: mapboxgl.Expression = [
-          'interpolate',
-          ['linear'],
-          ['coalesce',
-            ['match',
-              ['get', 'iso_3166_1_alpha_2'],
-              ...stateDeals.flatMap(s => [`US-${s.state}`, s.deals]),
-              0
-            ],
-            0
-          ],
+        // https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_state_20m.zip
+        map.addSource('states', {type: 'geojson', data:'/data/states-2025.geojson', attribution:'U.S. Census Bureau 2025'})
+        const colorExpression = [
+          'interpolate', ['linear'],
+          ['match', ['get', 'state'], ...stateDeals.flatMap(s => [s.state, s.deals]), 0],
           0, '#f7fbff',
           Math.max(1, maxDeals * 0.25), '#c6dbef',
           Math.max(2, maxDeals * 0.5), '#6baed6',
           Math.max(3, maxDeals * 0.75), '#2171b5',
           Math.max(4, maxDeals), '#084594',
-        ]
+        ] as unknown as maplibregl.ExpressionSpecification
 
         map.addLayer({
           id: 'state-fills',
           type: 'fill',
           source: 'states',
-          'source-layer': 'boundaries_admin_1',
-          filter: ['==', ['get', 'iso_3166_1'], 'US'],
           paint: {
             'fill-color': colorExpression,
             'fill-opacity': 0.7,
@@ -112,8 +83,6 @@ export function StateChoropleth({ deals }: StateChoroplethProps) {
           id: 'state-borders',
           type: 'line',
           source: 'states',
-          'source-layer': 'boundaries_admin_1',
-          filter: ['==', ['get', 'iso_3166_1'], 'US'],
           paint: {
             'line-color': '#D4D0C8',
             'line-width': 0.5,
@@ -121,7 +90,7 @@ export function StateChoropleth({ deals }: StateChoroplethProps) {
         })
 
         // Hover tooltip
-        const popup = new mapboxgl.Popup({
+        const popup = new maplibregl.Popup({
           closeButton: false,
           closeOnClick: false,
         })
@@ -129,7 +98,7 @@ export function StateChoropleth({ deals }: StateChoroplethProps) {
         map.on('mousemove', 'state-fills', e => {
           if (!map || !e.features || e.features.length === 0) return
           map.getCanvas().style.cursor = 'pointer'
-          const stateCode = e.features[0].properties?.iso_3166_1_alpha_2?.replace('US-', '')
+          const stateCode = e.features[0].properties?.state
           const dealCount = stateDeals.find(s => s.state === stateCode)?.deals ?? 0
 
           popup
@@ -174,9 +143,9 @@ export function StateChoropleth({ deals }: StateChoroplethProps) {
             helpText="Geographic heatmap of PE deal activity. Darker = more deals. States with heavy activity (FL, TX, CA) are consolidation hotspots."
           />
           <div className="mt-4">
-            <MapContainer height={400}>
+            <div className="h-[400px] overflow-hidden rounded-xl border border-[#E2E6DB]">
               <div ref={mapRef} className="w-full h-full" />
-            </MapContainer>
+            </div>
           </div>
         </div>
 

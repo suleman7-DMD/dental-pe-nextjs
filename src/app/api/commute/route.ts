@@ -1,3 +1,4 @@
+import { localCommute, RouteGap } from '@/lib/maps/road-network'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { containsPoint, validNode, type Area } from '@/lib/maps/catchment'
@@ -16,13 +17,20 @@ export async function GET(request: Request) {
   const home = point('home'), work = point('work'), weekday = Number(p.get('weekday') ?? 2)
   if (!validNode(home) || !validNode(work) || !Number.isInteger(weekday) || weekday < 1 || weekday > 5)
     return Response.json({ error: 'Choose two Chicagoland pins and a weekday.' }, { status: 400 })
-  const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN
-  if (!token) return Response.json({ error: 'Commute routing is not configured.' }, { status: 503 })
   try {
     const boundary = await getScope()
     if (!containsPoint(boundary, home.lon, home.lat) || !containsPoint(boundary, work.lon, work.lat))
       return Response.json({ error: 'Both pins must be inside the tracked ZIP boundary shown on the map.' }, { status: 400 })
     const date = nextWeekday(weekday), avoidTolls = p.get('avoidTolls') === 'true'
+    if (p.get('provider') !== 'mapbox') {
+      const paths = await localCommute(home, work, avoidTolls)
+      return Response.json({ ...paths, date, avoidTolls, timezone:'America/Chicago', fetchedAt:new Date().toISOString() },
+        {headers:{'Cache-Control':'private, no-store'}})
+    }
+
+    // Explicit opt-in retained for older clients using the Mapbox SDK.
+    const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN
+    if (!token) return Response.json({error:'Traffic-aware routing is not configured.'}, {status:503})
     async function route(from: typeof home, to: typeof home, time: string): Promise<CommuteLeg> {
       const query = new URLSearchParams({ access_token: token!, geometries: 'geojson', overview: 'full', steps: 'false',
         depart_at: `${date}T${time}`, alternatives: 'false', radiuses: '500;500' })
@@ -39,6 +47,7 @@ export async function GET(request: Request) {
     const [morning, evening] = await Promise.all([route(home, work, '06:45'), route(work, home, '16:00')])
     return Response.json({ date, timezone: 'America/Chicago', morning, evening, avoidTolls, fetchedAt: new Date().toISOString() }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (e) {
+    if (e instanceof RouteGap) return Response.json({error:e.message}, {status:422})
     const message = e instanceof Error && !e.message.includes('http') && (e.message.startsWith('No drivable') || e.message.startsWith('Traffic-aware'))
       ? e.message : 'Commute estimates are unavailable right now. Please retry.'
     return Response.json({ error: message }, { status: 503 })

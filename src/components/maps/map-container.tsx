@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useCallback, type ReactNode } from "react";
-import MapGL, { NavigationControl, type MapRef } from "react-map-gl/mapbox";
-import "mapbox-gl/dist/mapbox-gl.css";
+import MapGL, { NavigationControl, type MapRef } from "react-map-gl/maplibre";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { cn } from "@/lib/utils";
 
 export interface MapContainerProps {
@@ -15,7 +15,7 @@ export interface MapContainerProps {
   onLoad?: () => void;
 }
 
-const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+import { STREET_STYLE } from "@/lib/maps/basemap"
 
 export function MapContainer({
   center = [41.8, -87.85],
@@ -23,7 +23,7 @@ export function MapContainer({
   height = 500,
   children,
   className,
-  mapStyle = "mapbox://styles/mapbox/light-v11",
+  mapStyle = STREET_STYLE,
   onLoad,
 }: MapContainerProps) {
   const mapRef = useRef<MapRef>(null);
@@ -31,20 +31,6 @@ export function MapContainer({
   const handleLoad = useCallback(() => {
     onLoad?.();
   }, [onLoad]);
-
-  if (!MAPBOX_TOKEN) {
-    return (
-      <div
-        className={cn(
-          "flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-sm text-[var(--text-muted)]",
-          className
-        )}
-        style={{ height }}
-      >
-        Map unavailable: Set NEXT_PUBLIC_MAPBOX_TOKEN in environment variables.
-      </div>
-    );
-  }
 
   return (
     <div
@@ -63,9 +49,8 @@ export function MapContainer({
         }}
         style={{ width: "100%", height: "100%" }}
         mapStyle={mapStyle}
-        mapboxAccessToken={MAPBOX_TOKEN}
         onLoad={handleLoad}
-        attributionControl={false}
+        attributionControl={{compact:true}}
       >
         <NavigationControl position="top-right" />
         {children}

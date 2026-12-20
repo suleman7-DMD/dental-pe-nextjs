@@ -24,7 +24,7 @@ export default function NotFound() {
           render={<Link href="/" />}
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Dashboard
+          Back to directory
         </Button>
       </div>
     </div>

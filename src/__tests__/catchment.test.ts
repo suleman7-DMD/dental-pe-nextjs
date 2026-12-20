@@ -70,12 +70,17 @@ describe('complete directory competition', () => {
     const rows = [row('a', 'open_verified'), row('a', 'open_verified'), row('b', 'needs_review'), row('c'), row('d', 'removed'), { ...row('e'), latitude: null }, moved, { ...row('f'), longitude: -89 }]
     expect(summarizeSupply(region, rows)).toMatchObject({ confirmed: 1, unresolved: 1, unchecked: 1, possible: 3, unmappedRegion: 2 })
   })
-  it('uses only reviewed ownership and counts each individual NPI once, without FTE guesses', () => {
-    const a = { ...row('a', 'open_verified'), ownership_tier: 'true_independent', year_established: 1990, provider_npis: ['1234567890'] }
-    const b = { ...row('b', 'open_verified'), ownership_tier: null, provider_npis: ['1234567890', '9876543210'] }
-    const s = summarizeSupply(region, [a, b], 2026)
-    expect(s).toMatchObject({ linkedProviders: 2, linkedOffices: 2, multiProvider: 1, established: 1, ageKnown: 1 })
-    expect(s.ownership).toMatchObject({ true_solo_owner_operated: 1, unresolved: 1, dso_pe_corporate: 0 })
+  it('keeps career links and office-scoped evidence without importing old ownership or staffing', () => {
+    const first = { ...row('a','open_verified'), ownership_tier:'true_independent', year_established:1990,
+      provider_npis:['1234567890'],profile:{resources:{date:'2026-12-19',links:{jobs:'https://example.org/jobs'}},
+      roster:{scope:'office' as const, link:'https://example.org/team', count:3, date:'2026-12-19'}} }
+    const second = { ...row('b','open_verified'),profile:{
+      roster:{scope:'practice' as const, link:'https://example.org/locations', count:50, date:'2026-12-19'},
+      notes:[{scope:'practice' as const,kind:'payment' as const,tags:['ppo'],text:'Practice policy',
+        date:'2026-12-19',link:'https://example.org/policy'}]}}
+    const result = summarizeSupply(region, [first,first,second])
+    expect(result.signals).toMatchObject({jobs:1,roster2:1,solo:0,payment:0})
+    for (const key of ['ownership','established','linkedProviders']) expect(result).not.toHaveProperty(key)
   })
   it('updates when the live validator confirms or removes an office', () => {
     expect(summarizeSupply(region, [row('a')])).toMatchObject({ confirmed: 0, possible: 1 })
@@ -93,7 +98,7 @@ describe('routing API fails explicitly, never substitutes circles', () => {
   it('reports a provider outage without leaking credentials', async () => {
     vi.stubEnv('NEXT_PUBLIC_MAPBOX_TOKEN', 'secret-test-token')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Forbidden', { status: 403 })))
-    const r = await GET(new Request('http://localhost/api/catchment?lon=-88&lat=41.6'))
+    const r = await GET(new Request('http://localhost/api/catchment?provider=mapbox&lon=-88&lat=41.6'))
     expect(r.status).toBe(503)
     expect(await r.text()).not.toContain('secret-test-token')
   })

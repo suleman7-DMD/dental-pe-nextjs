@@ -1,4 +1,6 @@
 'use client'
+import { STREET_STYLE } from '@/lib/maps/basemap'
+import type maplibregl from 'maplibre-gl'
 
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { SectionHeader } from '@/components/data-display/section-header'
@@ -120,7 +122,7 @@ function markerSize(gpLocations: number): number {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// Inner map component (re-creates mapbox on data/metric change)
+// Inner map component (re-creates map on data/metric change)
 // ────────────────────────────────────────────────────────────────────────────
 
 function SaturationMapInner({
@@ -149,32 +151,30 @@ function SaturationMapInner({
   centerLon: number
 }) {
   const mapRef = useRef<HTMLDivElement>(null)
-  const mapObjRef = useRef<mapboxgl.Map | null>(null)
+  const mapObjRef = useRef<maplibregl.Map | null>(null)
 
   useEffect(() => {
     if (!mapRef.current || mapData.length === 0) return
 
-    let map: mapboxgl.Map | null = null
+    let map: maplibregl.Map | null = null
 
     const initMap = async () => {
-      const mapboxgl = (await import('mapbox-gl')).default
-      await import('mapbox-gl/dist/mapbox-gl.css')
-      mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? ''
+      const maplibregl = (await import('maplibre-gl')).default
+      await import('maplibre-gl/dist/maplibre-gl.css')
 
-      map = new mapboxgl.Map({
+      map = new maplibregl.Map({
         container: mapRef.current!,
-        style: 'mapbox://styles/mapbox/light-v11',
+        style: STREET_STYLE,
         center: [centerLon, centerLat],
         zoom: 9,
-        attributionControl: false,
+        attributionControl: {compact: true},
       })
       mapObjRef.current = map
-      map.addControl(new mapboxgl.NavigationControl(), 'top-right')
+      map.addControl(new maplibregl.NavigationControl(), 'top-right')
 
       map.on('load', () => {
         if (!map) return
 
-        const cfg = METRICS[metric]
 
         // Build GeoJSON
         const geojson: GeoJSON.FeatureCollection = {
@@ -249,7 +249,7 @@ function SaturationMapInner({
         })
 
         // Popup on hover
-        const popup = new mapboxgl.Popup({
+        const popup = new maplibregl.Popup({
           closeButton: false,
           closeOnClick: false,
           maxWidth: '300px',
@@ -381,7 +381,7 @@ export function SaturationMap({
       displayValue: string
       population: string
     }>
-  }, [zipScores, wzMap, cfg, activeMetric])
+  }, [zipScores, wzMap, cfg])
 
   // Summary stats for the current metric
   const summary = useMemo(() => {

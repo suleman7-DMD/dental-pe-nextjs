@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { AlertTriangle, Info, Layers, MapPinOff } from "lucide-react"
-import { Marker, Popup } from "react-map-gl/mapbox"
+import { Marker, Popup } from "react-map-gl/maplibre"
 import { MapContainer } from "@/components/maps/map-container"
 import { PanelErrorBoundary } from "@/components/ui/panel-error-boundary"
 import { ZIP_CENTROIDS } from "@/lib/constants/zip-centroids"
@@ -19,7 +19,6 @@ import { getLaunchpadScopeOption, type LaunchpadScope } from "@/lib/launchpad/sc
 import { getPracticeDisplayName } from "@/lib/launchpad/display"
 import { tierToBucket } from "@/lib/census/ownership-truth"
 
-const HAS_MAPBOX_TOKEN = Boolean(process.env.NEXT_PUBLIC_MAPBOX_TOKEN)
 
 export type LaunchpadMapView = "practices" | "zips"
 
@@ -202,7 +201,7 @@ export function LaunchpadLivingMap({
   const [activeLens, setActiveLens] = useState<LaunchpadMapLens>("tier")
 
   const scopeOption = getLaunchpadScopeOption(scope)
-  const rankedTargets = bundle?.rankedTargets ?? []
+  const rankedTargets = useMemo(() => bundle?.rankedTargets ?? [], [bundle?.rankedTargets])
 
   const mapCenter: [number, number] = useMemo(
     () => [scopeOption.centerLat, scopeOption.centerLon],
@@ -376,7 +375,6 @@ export function LaunchpadLivingMap({
     return TIER_COLORS[agg.dominantTier]
   }
 
-  const activeLensOption = LENS_OPTIONS.find((l) => l.id === activeLens) ?? LENS_OPTIONS[0]
 
   return (
     <section
@@ -695,8 +693,8 @@ export function LaunchpadLivingMap({
         </MapContainer>
         </PanelErrorBoundary>
 
-        {/* Empty-data overlay — only when token is present (otherwise MapContainer shows its own fallback) */}
-        {HAS_MAPBOX_TOKEN &&
+        {/* Empty-data overlay */}
+        {
           ((view === "zips" && zipAggregates.length === 0) ||
             (view === "practices" && practiceMarkers.length === 0)) && (
             <div

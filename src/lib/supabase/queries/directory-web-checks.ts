@@ -48,6 +48,7 @@ export interface DirectoryWebCheck {
   evidence: WebCheckEvidence[]
   note: string | null
   checked_at: string
+  recorded_at?: string
 }
 
 const SELECT = [

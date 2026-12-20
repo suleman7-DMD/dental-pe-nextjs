@@ -14,7 +14,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { CensusBadge } from "@/components/data-display/census-badge";
 
 interface PracticeSearchResult {
   locationId: string;
@@ -22,20 +21,16 @@ interface PracticeSearchResult {
   address: string | null;
   city: string | null;
   zip: string | null;
-  ownershipTier: string | null;
-  peBacked: boolean | null;
-  networkId: string | null;
+  nearby: boolean;
 }
 
 const MIN_QUERY_LENGTH = 2;
 const DEBOUNCE_MS = 250;
 
 /**
- * Global practice search (⌘K): name / city / ZIP → /practice/[locationId].
- * Result rows show only census ownership badges — search is a truth surface
- * like every other, so unreviewed rows read as unreviewed, never as a guess.
+ * Global practice search (⌘K): name / city / ZIP → current office.
  */
-export function GlobalSearch({ collapsed }: { collapsed: boolean }) {
+export function GlobalSearch({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -85,7 +80,7 @@ export function GlobalSearch({ collapsed }: { collapsed: boolean }) {
         setResults(payload.results ?? []);
         setActiveIndex(0);
         setLoading(false);
-      } catch (err) {
+      } catch {
         if (controller.signal.aborted) return;
         setError(true);
         setResults([]);
@@ -113,9 +108,10 @@ export function GlobalSearch({ collapsed }: { collapsed: boolean }) {
   const navigateTo = useCallback(
     (result: PracticeSearchResult) => {
       setOpen(false);
-      router.push(`/practice/${encodeURIComponent(result.locationId)}`);
+      onNavigate?.();
+      router.push(`/directory?office=${encodeURIComponent(result.locationId)}${result.nearby ? "&nearby=1" : ""}`);
     },
-    [router]
+    [router, onNavigate]
   );
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -151,12 +147,12 @@ export function GlobalSearch({ collapsed }: { collapsed: boolean }) {
         "text-[#F5F5F0]/60 hover:text-[#F5F5F0]/80 hover:bg-[#363636]",
         collapsed && "justify-center px-0"
       )}
-      aria-label="Search practices"
+      aria-label="Search practices" title="Search practices"
     >
       <Search className="h-[18px] w-[18px] shrink-0 text-[#F5F5F0]/60 group-hover:text-[#F5F5F0]/80 transition-colors duration-150" />
       {!collapsed && (
         <>
-          <span>Search practices</span>
+          <span>Find office</span>
           <kbd className="ml-auto rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-[#F5F5F0]/50">
             ⌘K
           </kbd>
@@ -196,7 +192,7 @@ export function GlobalSearch({ collapsed }: { collapsed: boolean }) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={onInputKeyDown}
-              placeholder="Search by practice name, city, or ZIP…"
+              aria-label="Find a directory office" placeholder="Name, city, address, phone or ZIP…"
               className="w-full bg-transparent text-sm text-[#1A1A1A] outline-none placeholder:text-[#9C9C90]"
               role="combobox"
               aria-expanded={results.length > 0}
@@ -210,8 +206,7 @@ export function GlobalSearch({ collapsed }: { collapsed: boolean }) {
           <div className="max-h-[420px] overflow-y-auto">
             {query.trim().length < MIN_QUERY_LENGTH ? (
               <p className="px-4 py-8 text-center text-sm text-[#9C9C90]">
-                Type at least two characters — Chicagoland practices by name,
-                city, or ZIP. Every result opens the full census record.
+                Enter at least two characters to find offices by name, address, city, ZIP, phone or NPI.
               </p>
             ) : error ? (
               <p className="px-4 py-8 text-center text-sm text-[#C23B3B]">
@@ -245,15 +240,11 @@ export function GlobalSearch({ collapsed }: { collapsed: boolean }) {
                         </span>
                         <span className="mt-0.5 flex items-center gap-1 text-xs text-[#6B6B60]">
                           <MapPin className="h-3 w-3 shrink-0 text-[#B8860B]" />
-                          {[result.city, result.zip].filter(Boolean).join(" · ") ||
+                          {[result.address, result.city, result.zip].filter(Boolean).join(" · ") ||
                             "Location not synced"}
                         </span>
                       </span>
-                      <CensusBadge
-                        tier={result.ownershipTier}
-                        peBacked={result.peBacked}
-                        compact
-                      />
+                      {result.nearby && <span className="text-xs text-slate-600">Nearby</span>}
                     </button>
                   </li>
                 ))}

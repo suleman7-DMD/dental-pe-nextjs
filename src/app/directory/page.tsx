@@ -1,11 +1,9 @@
-import JobMarketPage from '../job-market/page'
+import { DirectoryWorkspace } from '@/components/directory/directory-workspace'
+import './directory.css'
 
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
 export const metadata = {
-  title: 'Chicagoland Practice Directory',
-  description:
-    'Search Chicagoland general-dentistry offices by ownership, ZIP, job-hunt context, and acquisition relevance.',
+  title:'Chicagoland Dental Directory',
+  description:'Explore general dental practices, compare ZIP codes and save offices across Chicagoland.',
 }
 
-export default JobMarketPage
+export default function DirectoryPage() { return <DirectoryWorkspace /> }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -22,7 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useSidebarContext } from "@/providers/sidebar-provider";
 import { GlobalSearch } from "@/components/layout/global-search";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -172,7 +173,7 @@ function SidebarContent({
 
       {/* Global practice search (⌘K) */}
       <div className="px-2 pt-3">
-        <GlobalSearch collapsed={collapsed} />
+        <GlobalSearch collapsed={collapsed} onNavigate={onNavClick} />
       </div>
 
       {/* Navigation */}
@@ -237,6 +238,7 @@ function SidebarContent({
 }
 
 export function Sidebar() {
+  const [open, setOpen] = useState(false);
   const { collapsed, toggle, mounted } = useSidebarContext();
 
   return (
@@ -253,6 +255,7 @@ export function Sidebar() {
 
           {/* Collapse toggle — pinned to bottom of sidebar */}
           <button
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             onClick={toggle}
             className={cn(
               "flex items-center justify-center",
@@ -273,10 +276,11 @@ export function Sidebar() {
 
       {/* Mobile sidebar (sheet overlay) */}
       <div className="md:hidden">
-        <Sheet>
+        <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger
             render={
               <Button
+                aria-label="Open navigation"
                 variant="ghost"
                 size="icon"
                 className="fixed left-3 top-3 z-50 bg-[#2C2C2C] border border-white/[0.08] text-[#F5F5F0]/60 hover:text-[#F5F5F0] hover:bg-[#363636]"
@@ -290,7 +294,8 @@ export function Sidebar() {
             className="w-[220px] p-0 bg-[#2C2C2C] border-white/[0.06]"
             showCloseButton={false}
           >
-            <SidebarContent collapsed={false} />
+            <SheetTitle className="sr-only">Navigation</SheetTitle>
+            <SidebarContent collapsed={false} onNavClick={() => setOpen(false)} />
           </SheetContent>
         </Sheet>
       </div>

@@ -1,73 +1,235 @@
 'use client'
-import { Suspense, useMemo, useState } from 'react'
+
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Search, Download, List, Map as MapIcon, LayoutGrid, Network } from 'lucide-react'
+import { useSearchParams } from 'next/navigation'
+import { ArrowDownUp, Bookmark, ChevronDown, Download, MapPin, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useLiveDirectory } from '@/lib/hooks/use-live-directory'
-import { RESEARCH_META, RESEARCH_STATES, researchState, summarizeDirectory, type ResearchState } from '@/lib/directory/live-directory'
-import { displayName } from '@/lib/census/display-name'
-import { formatNetworkId } from '@/lib/census/ownership-truth'
-import { LIVING_LOCATIONS } from '@/lib/constants/living-locations'
-import { LiveSummary } from './live-summary'
+import type { LiveOffice } from '@/lib/directory/live-directory'
+import { shortDate } from '@/lib/directory/edition'
+import { downloadCsv, officeCsv } from '@/lib/directory/explore'
+import { accepts, byOffice, facets, filterParams, officeIndex, officeSearch, parseSelection, sorts,
+  toggleChoice, type SortBy } from '@/lib/directory/filters'
+import { markets, number } from '@/lib/directory/markets'
+import { useShortlist, stages } from '@/lib/directory/shortlist'
+import { About } from './live-summary'
 import { OfficeList } from './office-list'
-import type { LiveOffice as Practice } from '@/lib/directory/live-directory'
+import { OfficeDetail } from './office-detail'
+import { FilterPanel, type Filters } from './filters'
+import { Navigation, path, update, type View } from './navigation'
 
-const PracticeMap = dynamic(() => import('@/app/job-market/_components/practice-density-map').then(m => m.PracticeDensityMap), { ssr: false, loading: () => <div className="flex h-[calc(100svh-150px)] min-h-[440px] items-center justify-center rounded-2xl border border-[#DCE1D9] bg-[#EEF1EB] text-sm text-[#52625A] sm:h-[72vh]">Loading map…</div> })
-const VIEWS = [{ id: 'directory', label: 'List', icon: List }, { id: 'map', label: 'Map', icon: MapIcon }, { id: 'overview', label: 'ZIPs', icon: LayoutGrid }, { id: 'tree', label: 'Groups', icon: Network }]
+const PracticeMap = dynamic(() => import('@/app/job-market/_components/practice-density-map').then(m => m.PracticeDensityMap),
+  {ssr:false, loading:() => <div className="dir-loading" role="status">Loading map…</div>})
+const ReviewList = dynamic(() => import('./coverage').then(m => m.ReviewList))
+const ZipComparison = dynamic(() => import('./zip-comparison').then(m => m.ZipComparison))
 
-export function ZipDirectoryTable({ rows, zips }: { rows: Practice[]; zips: { zip: string; city: string }[] }) {
-  const stats = useMemo(() => {
-    const groups = new Map<string, Practice[]>()
-    for (const p of rows) { const z = p.zip ?? ''; groups.set(z, [...(groups.get(z) ?? []), p]) }
-    return zips.map(z => ({ ...z, rows: groups.get(z.zip) ?? [] })).sort((a, b) => b.rows.length - a.rows.length || a.zip.localeCompare(b.zip))
-  }, [rows, zips])
-  return <div className="overflow-x-auto rounded-2xl border border-[#E8E5DE] bg-white"><table className="w-full text-left text-sm"><thead className="bg-[#FAFBF8] text-xs text-[#747970]"><tr>{['ZIP / city', 'Listed', 'Confirmed', 'Unresolved', 'Not yet checked'].map(t => <th key={t} className="px-4 py-3 font-medium">{t}</th>)}</tr></thead><tbody className="divide-y divide-[#F0F1ED]">{stats.map(z => { const s = summarizeDirectory(z.rows); return <tr key={z.zip}><td className="px-4 py-3"><Link className="font-medium text-[#253C34] hover:underline" href={`/office-census?zip=${z.zip}`}>{z.zip}</Link><span className="ml-2 text-xs text-[#747970]">{z.city}</span></td><td className="px-4 py-3 tabular-nums">{z.rows.length}</td><td className="px-4 py-3 tabular-nums text-[#16836D]">{s.confirmed + s.updated}</td><td className="px-4 py-3 tabular-nums text-[#AF791C]">{s.unresolved}</td><td className="px-4 py-3 tabular-nums text-[#747970]">{s.unchecked}</td></tr> })}</tbody></table></div>
+function getView(tab:string | null):View {
+  if (tab === 'map' || tab === 'saved' || tab === 'review') return tab
+  if (tab === 'overview' || tab === 'analytics' || tab === 'zips') return 'zips'
+  return 'directory'
+}
+
+function SearchField({query,review=false}:{query:string;review?:boolean}) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current && ref.current.value !== query) ref.current.value = query
+  },[query])
+  useEffect(() => {
+    const listen = (e:KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        e.preventDefault()
+        ref.current?.focus()
+        ref.current?.select()
+      }
+    }
+    window.addEventListener('keydown',listen)
+    return () => window.removeEventListener('keydown',listen)
+  },[])
+  const edit = (text:string) => update({q:text.slice(0,160),pin:null})
+  return <label className="dir-input dir-search">
+    <Search/>
+    <input type="text" inputMode="search" ref={ref} autoComplete="off" maxLength={160}
+      aria-label={review?'Search leads':'Search directory'} defaultValue={query}
+      placeholder={review?'ZIP, address or lead ID':'Name, city, ZIP or phone'} onChange={e => edit(e.target.value)}
+      onKeyDown={e => {if (e.key==='Escape') edit('')}}/>
+    {query ? <button aria-label="Clear search" className="dir-icon" onClick={() => {edit('');ref.current?.focus()}}><X/></button>
+      : <kbd aria-hidden>⌘ K</kbd>}
+  </label>
 }
 
 function Workspace() {
-  const live = useLiveDirectory()
-  const params = useSearchParams(); const router = useRouter(); const pathname = usePathname()
-  const requestedView = params.get('tab') ?? 'directory'
-  const view = requestedView === 'analytics' ? 'overview' : VIEWS.some(v => v.id === requestedView) ? requestedView : 'directory'
-  const [search, setSearch] = useState(params.get('q') ?? params.get('zip') ?? '')
-  const [status, setStatus] = useState<ResearchState | 'all'>('all')
-  const location = params.get('location') || 'All Chicagoland'
-  const area = LIVING_LOCATIONS[location] ?? LIVING_LOCATIONS['All Chicagoland']
-  const inScope = (p: Practice) => location === 'All Chicagoland' || area.commutable_zips.includes(p.zip ?? '')
-  const scopeRows = (live.data?.visible ?? []).filter(inScope)
-  const removed = (live.data?.removed ?? []).filter(inScope)
-  const term = search.toLowerCase().trim()
-  const matches = (p: Practice) => [displayName(p), p.practice_name, p.address, p.city, p.zip, p.network_id, p.phone].some(s => s?.toLowerCase().includes(term))
-  const filtered = scopeRows.filter(p => matches(p) && (view === 'map' || status === 'all' || researchState(p) === status)).sort((a, b) => displayName(a).localeCompare(displayName(b)))
-  const changeParam = (key: string, value: string) => { const next = new URLSearchParams(params); next.set(key, value); router.replace(`${pathname}?${next}`, { scroll: false }) }
-  const zips = (live.data?.zips ?? []).filter(z => (location === 'All Chicagoland' || area.commutable_zips.includes(z.zip)) && (!term || z.zip.includes(term) || z.city.toLowerCase().includes(term) || filtered.some(p => p.zip === z.zip)))
-  const groups = new Map<string, Practice[]>()
-  for (const p of filtered) { const key = p.network_id || 'unassigned'; groups.set(key, [...(groups.get(key) ?? []), p]) }
-  const download = () => {
-    const escape = (v: unknown) => `"${String(v ?? '').replace(/^[=+@-]/, "'").replaceAll('"', '""')}"`
-    const csv = [['Practice', 'Address', 'City', 'ZIP', 'Phone', 'Website', 'Validator status', 'Checked at'], ...filtered.map(p => [displayName(p), p.address, p.city, p.zip, p.phone, p.website, RESEARCH_META[researchState(p)].label, p.web_check?.checked_at])].map(r => r.map(escape).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = 'directory-current-view.csv'; a.click(); URL.revokeObjectURL(url)
+  const params = useSearchParams()
+  const search = params.toString()
+  const view = getView(params.get('tab'))
+  const map = view==='map', saved=view==='saved', zipView=view==='zips', review=view==='review'
+  const query = (params.get('q') || '').slice(0,160)
+  const zip = params.get('zip') || '', city=params.get('city') || ''
+  const pin = map ? params.get('pin') : null
+  const officeId = params.get('office')
+  const withSaved = saved || params.get('saved')==='1'
+  const stage = params.get('stage')
+  const book = useShortlist()
+  const [filter,show] = useState('')
+  const [sort,order] = useState<SortBy>('name')
+  const [reverse,flip] = useState(false)
+  const live = useLiveDirectory(true)
+  const data = live.data
+  const office = data?.visible.find(p => p.location_id===officeId)
+  const groups = useMemo(() => facets(data?.plans || {}),[data?.plans])
+  const selection = useMemo(() => parseSelection(groups,new URLSearchParams(search)),[search,groups])
+  const selected = groups.flatMap(g => g.options.filter(o => selection[g.key]?.includes(o.id)).map(o => ({...o,key:g.key})))
+  const near = useMemo(() => new Set(data?.zips.filter(z => z.nearby).map(z => z.zip)), [data?.zips])
+  const focusZip = pin && data?.visible.find(p => p.location_id===pin)?.zip
+  const expanded = params.get('nearby')==='1' || params.get('location')==='Chicagoland + nearby' ||
+    near.has(zip || focusZip || '') || (withSaved && params.get('nearby')!=='0' && !zip && !city && data?.visible.some(p => book.ids.has(p.location_id!) && near.has(p.zip!))) || false
+  const index = useMemo(() => (data?.visible || []).map(p => officeIndex(p,data?.plans || {})),[data?.visible,data?.plans])
+  const activeSaved = useMemo(() => index.filter(r => book.ids.has(r.office.location_id!)),[index,book.ids])
+  const results = useMemo(() => {
+    const search = officeSearch(query)
+    return (withSaved ? activeSaved : index).filter(e => search(e) && (!withSaved || !stage ||
+      (book.stages[e.office.location_id!] || 'interested')===stage))
+  },[withSaved,activeSaved,index,query,book.stages,stage])
+  const matches = useMemo(() => {
+    const choices=Object.values(selection)
+    return results.filter(e => (!zip || e.office.zip===zip) && (!city || e.office.city===city) && accepts(e,choices))
+  },[results,selection,zip,city])
+  const rows = useMemo(() => matches.filter(e => expanded || !near.has(e.office.zip!)).sort(byOffice(sort,reverse)),
+    [matches,expanded,near,sort,reverse])
+  const offices = useMemo(() => rows.map(r => r.office),[rows])
+  const all = useMemo(() => data?.visible.filter(p => expanded || !near.has(p.zip!)) ?? [],[data?.visible,expanded,near])
+  const allMarkets = useMemo(() => markets(data?.zips || [],data?.visible || []),[data?.zips,data?.visible])
+  const areas = useMemo(() => allMarkets.filter(z => expanded || !z.nearby),[allMarkets,expanded])
+  const selectedZips = new Set((params.get('compare') || '').split(','))
+  const chosen = areas.filter(z => selectedZips.has(z.zip)).slice(0,4)
+  const extra = !expanded && (withSaved || query || city || selected.length) ? matches.length-rows.length : 0
+  const hasFilters = !!(selected.length || zip || city || query || (withSaved && !saved) || stage || expanded)
+  const reset = {...filterParams(groups,{}),owner:null,zip:null,q:null,city:null,location:null,pin:null,
+    web:null,geo:null,office:null,unlisted:null,unavailable:null,saved:null,stage:null}
+  const filterKey = [query,zip,city,expanded,withSaved,stage,selected.map(o => o.id).join(','),sort,reverse].join('|')
+  const open = (id:string) => update({office:id},!officeId)
+  const close = () => window.history.state?.officePanel ? window.history.back() : update({office:null})
+  const toMap = (p:LiveOffice) => {
+    const keep = rows.some(r => r.office.location_id===p.location_id)
+    update({...(!keep ? reset : {}), tab:'map',pin:p.location_id!,office:null,
+      saved:keep && withSaved ? '1' : null,nearby:expanded || near.has(p.zip!) ? '1' : null},true)
   }
-  const isMap = view === 'map'
-  return <main className={`mx-auto space-y-3 px-3 pb-6 pt-3 sm:px-5 sm:pt-4 ${isMap ? 'max-w-[1680px]' : 'max-w-[1440px] sm:space-y-4'}`}>
-    {/* One compact command bar: title, views, search and area. The map below gets the rest of the screen. */}
-    <header className="grid grid-cols-[1fr_auto] items-center gap-2 pl-12 md:flex md:flex-wrap md:pl-0">
-      <h1 className="sr-only mr-1 text-xl font-semibold tracking-tight text-[#202824] md:not-sr-only">Directory</h1>
-      <div className="col-span-2 flex rounded-xl border border-[#E0E4DD] bg-white p-1 md:col-auto" aria-label="Directory views">{VIEWS.map(v => <button key={v.id} aria-pressed={view === v.id} onClick={() => changeParam('tab', v.id)} className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-medium md:flex-none md:px-3 ${view === v.id ? 'bg-[#253C34] text-white' : 'text-[#747970] hover:bg-[#F3F5F0]'}`}><v.icon className="h-3.5 w-3.5 shrink-0" />{v.label}</button>)}</div>
-      <label className="flex min-w-0 items-center gap-2 rounded-xl border border-[#E0E4DD] bg-white px-3 py-2 md:min-w-56 md:flex-1"><Search className="h-4 w-4 shrink-0 text-[#939BA8]" /><input aria-label="Search directory" placeholder="Search practices" value={search} onChange={e => setSearch(e.target.value)} className="w-full min-w-0 bg-transparent text-base outline-none md:text-sm" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="text-xs text-[#939BA8] hover:text-[#253C34]">Clear</button>}</label>
-      <select aria-label="Directory area" value={location in LIVING_LOCATIONS ? location : 'All Chicagoland'} onChange={e => changeParam('location', e.target.value)} className="max-w-[42vw] rounded-xl border border-[#E0E4DD] bg-white px-3 py-2.5 text-sm md:max-w-none md:py-2">{Object.keys(LIVING_LOCATIONS).map(k => <option key={k}>{k}</option>)}</select>
-      {!isMap && <div className="col-span-2 flex gap-2 md:col-auto"><select aria-label="Validator status" value={status} onChange={e => setStatus(e.target.value as typeof status)} className="flex-1 rounded-xl border border-[#E0E4DD] bg-white px-3 py-2.5 text-xs"><option value="all">All check statuses</option>{RESEARCH_STATES.map(s => <option key={s} value={s}>{RESEARCH_META[s].label}</option>)}</select>
-        <button onClick={download} disabled={!live.data} aria-label="Download filtered directory" title="Download this view" className="rounded-xl border border-[#E0E4DD] bg-white p-2.5"><Download className="h-4 w-4" /></button></div>}
-    </header>
-    {!isMap && <LiveSummary data={live.data} rows={scopeRows} removed={removed} scope={location} stale={live.stale} refreshing={live.isFetching} onRefresh={() => void live.refetch()} />}
-    {live.data ? <>
-      {view === 'directory' && <OfficeList key={`${search}-${status}-${location}`} rows={filtered} />}
-      {view === 'map' && <PracticeMap practices={filtered} allPractices={live.data.visible} centerLat={area.center_lat} centerLon={area.center_lon} syncedAt={live.data.fetchedAt} refreshing={live.isFetching} stale={live.stale} removedCount={removed.length} onShowRemoved={() => changeParam('tab', 'directory')} />}
-      {view === 'overview' && <><p className="text-xs text-[#747970]">Current listed records in this view. Confirmed includes offices with updated details.</p><ZipDirectoryTable rows={filtered} zips={zips} /></>}
-      {view === 'tree' && <div className="space-y-2"><p className="mb-3 text-xs text-[#747970]">Existing group assignments, with live directory membership. Office checks do not establish ownership.</p>{[...groups].sort((a,b) => b[1].length - a[1].length).map(([key, rows]) => <details key={key} className="rounded-xl border border-[#E8E5DE] bg-white p-4"><summary className="cursor-pointer text-sm font-medium text-[#253C34]">{key === 'unassigned' ? 'No group assigned' : formatNetworkId(key)} <span className="ml-2 font-normal text-[#747970]">{rows.length} listed</span></summary><div className="mt-3"><OfficeList rows={rows} /></div></details>)}</div>}
-      {!isMap && <details className="rounded-xl border border-[#E8E5DE] bg-white px-4 py-3"><summary className="cursor-pointer text-xs text-[#747970]">Removed records · {removed.length.toLocaleString()}</summary><p className="my-3 text-xs text-[#747970]">Excluded from the directory and all map dots. Search above also filters this history.</p><OfficeList key={`removed-${search}`} rows={removed.filter(matches).sort((a,b) => (b.web_check?.checked_at ?? '').localeCompare(a.web_check?.checked_at ?? ''))} removed /></details>}
-    </> : <p role="status" className="rounded-xl border border-[#E8E5DE] bg-white p-10 text-center text-sm text-[#747970]">{live.isError ? 'Directory unavailable. Use the refresh button to retry; no counts are being guessed.' : 'Loading current practices and validator results…'}</p>}
-  </main>
+  const toZip = (z:string,onMap=false) => update({...reset,zip:z,tab:onMap?'map':null,
+    nearby:near.has(z) ? '1' : null},true)
+  const seeArea = (z:string) => update({...reset,tab:'zips',compare:z,nearby:near.has(z)?'1':null},true)
+  const go = (target:View) => {
+    const keep = (view==='directory'||map||saved) && (target==='directory'||target==='map')
+    return path(search,{...(keep ? {} : reset),tab:target==='directory' ? null : target,
+      saved:keep && withSaved && target==='map' ? '1' : null,
+      stage:keep && withSaved && target==='map' ? stage : null,office:null,pin:null,about:null})
+  }
+  const apply = ({selection,city,zip,nearby}:Filters) => {
+    update({...filterParams(groups,selection),city,zip,web:null,pin:null,nearby:nearby?'1':withSaved?'0':null,location:null})
+    show('')
+  }
+  const title = saved ? 'Saved offices' : map ? 'Practice map' : 'Practice directory'
+  const onSort = (key:SortBy) => {order(key);flip(sort===key && !reverse)}
+  const visibleZips = new Set(rows.map(r => r.office.zip)).size
+  const date = data?.edition?.asOf || ''
+  const about = params.get('about')==='1'
+  return <div className={'directory-app'+(map ? ' is-map' : '')}>
+    <Navigation saved={activeSaved.length} view={view} go={go} about={() => update({about:'1'})}/>
+    <main id="workspace" className="dir-main" key={view}>
+      {live.stale && <div role="alert" className="dir-alert">
+        {data?'Could not refresh. Showing the last successful load.':'Directory connection unavailable.'}
+        <button className="dir-plain" onClick={() => void live.refetch()}>Retry</button>
+      </div>}
+      {book.failed && <p className="dir-alert" role="alert">Browser storage unavailable. Saved offices may disappear after refresh.</p>}
+      {(params.get('unlisted') || params.get('unavailable')) && <div role="status" className="dir-alert">
+        {params.get('unlisted') ? 'This earlier listing has no current match. Try a name or phone number.' : 'This bookmark could not be checked. Search the directory or try again.'}
+        <button className="dir-icon" aria-label="Dismiss" onClick={() => update({unlisted:null,unavailable:null})}><X/></button>
+      </div>}
+      {!data ? <div className="dir-loading" role="status">{live.isError ? 'Could not load the directory.' : 'Loading offices…'}</div>
+        : zipView ? <ZipComparison markets={areas} chosen={chosen} go={toZip} query={query} nearby={expanded} date={date}/>
+        : review ? <div className="dir-wrap dir-review">
+          <header className="dir-title"><div><h1>Review potential offices</h1><p>Research queue · {shortDate(date)}</p></div>
+            <SearchField query={query} review/></header>
+          <ReviewList rows={(data.review || []).filter(r => (!zip || zip===r.zip) && (expanded || !near.has(r.zip)))}
+            query={query} onOpen={open} zips={data.zips} revision={data.edition!.revision}/>
+        </div>
+        : <>
+          <div className={map ? 'dir-map-toolbar' : 'dir-wrap dir-list-wrap'}>
+            {!map && <header className="dir-title">
+              <div><h1>{title}</h1><p>{saved ? 'Your job search and notes stay in this browser.' : 'General dentistry across Chicagoland'}</p></div>
+              <div className="dir-actions">
+                <button type="button" className="dir-sync" aria-label="Refresh directory" title="Check for new data" disabled={live.isFetching} onClick={() => void live.refetch()}>
+                  <RefreshCw className={live.isFetching ? 'animate-spin' : ''}/>{shortDate(date)}
+                </button>
+                <button type="button" className="dir-button dir-export" disabled={!offices.length}
+                  title="Export matching offices with public notes" aria-label="Export CSV"
+                  onClick={() => downloadCsv(officeCsv(offices,date,data.plans),'chicago-'+(saved?'saved-':'offices-')+date)}>
+                  <Download/><span>Export CSV</span>
+                </button>
+              </div>
+            </header>}
+            <div className="dir-tools">
+              {map && <h1 className="sr-only">Practice map</h1>}
+              <SearchField query={query}/>
+              <button type="button" className="dir-button dir-shortcut" onClick={() => show('area')}><MapPin/>{zip || city || 'All areas'}<ChevronDown/></button>
+              <button type="button" className="dir-button dir-shortcut" onClick={() => show('fees')}>Insurance &amp; fees <ChevronDown/></button>
+              <button type="button" className="dir-button dir-filter" onClick={() => show('team')}>
+                <SlidersHorizontal/><span>Filters</span>{!!selected.length && <span className="dir-count">{selected.length}</span>}
+              </button>
+            </div>
+            {((hasFilters && (!query || selected.length || zip || city || (withSaved && !saved) || stage || expanded)) || !!extra) && <div className="dir-chips">
+              {expanded && <button className="dir-chip" onClick={() => update({nearby:withSaved?'0':null,location:null,zip:near.has(zip)?null:zip,pin:null})}>Nearby ZIPs <X/></button>}
+              {zip && <button className="dir-chip" onClick={() => update({zip:null,pin:null})}>ZIP {zip}<X/></button>}
+              {city && <button className="dir-chip" onClick={() => update({city:null,pin:null})}>{city}<X/></button>}
+              {withSaved && !saved && <button className="dir-chip" onClick={() => update({saved:null,stage:null})}>Saved <X/></button>}
+              {selected.map(({key,id,label}) => <button className="dir-chip" key={id}
+                onClick={() => update({...filterParams(groups,toggleChoice(selection,key,id)),pin:null,web:null})}>{label}<X/></button>)}
+              {hasFilters && <button className="dir-plain" onClick={() => update({...reset,nearby:null})}>Clear all</button>}
+              {!!extra && <button className="dir-plain" onClick={() => update({nearby:'1'})}>Include {number(extra)} nearby {extra===1?'match':'matches'}</button>}
+            </div>}
+            {!map && <>
+              <div className="dir-results-top">
+                <div className="dir-total" role="status"><strong>{number(rows.length)} {rows.length===1?'office':'offices'}</strong>
+                  <span>{visibleZips} {visibleZips===1?'ZIP':'ZIPs'}</span>
+                </div>
+                <div className="dir-actions">
+                  {saved && <select className="dir-stage" aria-label="Filter job search status" value={stage || ''} onChange={e => update({stage:e.target.value})}>
+                    <option value="">All statuses</option>
+                    {Object.entries(stages).map(([key,value]) => <option value={key} key={key}>{value}</option>)}
+                  </select>}
+                  <label className="dir-sort"><ArrowDownUp/><select aria-label="Order results" value={sort} onChange={e => {order(e.target.value as SortBy);flip(false)}}>
+                    {Object.entries(sorts).map(([key,label]) => <option value={key} key={key}>{label}</option>)}
+                  </select></label>
+                </div>
+              </div>
+              {saved && book.ids.size > activeSaved.length && <p className="dir-alert">{book.ids.size-activeSaved.length} saved entries are absent from this edition.</p>}
+              {rows.length ? <OfficeList key={filterKey} rows={rows} book={book} selected={selected} open={open} map={toMap}
+                asSaved={saved} sort={sort} reverse={reverse} change={onSort}/> :
+                <section className="dir-empty">
+                  {saved && !activeSaved.length ? <>
+                    <Bookmark/><h2>Your shortlist is empty</h2><p>Use the bookmark on an office to track it here.</p>
+                    <a className="dir-button strong" href="/directory">Browse offices</a>
+                  </> : <>
+                    <Search/><h2>No matching offices</h2>
+                    <p>{zip?'No listing matches this selection in '+zip+'.':'Try a different name or area, or remove a filter.'}</p>
+                    <button className="dir-button" onClick={() => update({...reset,nearby:null})}>Clear all</button>
+                  </>}
+                </section>}
+            </>}
+          </div>
+          {map && <PracticeMap practices={offices} allPractices={all} centerLat={41.89} centerLon={-87.88}
+            searchKey={filterKey} syncedAt={data.fetchedAt} refreshing={live.isFetching} stale={live.stale} onOpenOffice={open}
+            markets={areas} zip={zip || (/^6\d{4}$/.test(query.trim()) ? query.trim() : '')} pin={pin || undefined}
+            onZip={seeArea} savedIds={book.ids} onSave={book.toggle}/>}
+        </>}
+    </main>
+    {about && <About data={data} close={() => update({about:null})} review={() => update({...reset,tab:'review',about:null},true)}
+      refresh={() => void live.refetch()} refreshing={live.isFetching}/>}
+    {filter && data && <FilterPanel start={filter} groups={groups} entries={results} near={near} zips={data.zips}
+      initial={{selection,city,zip,nearby:expanded}} close={() => show('')} apply={apply}/>}
+    {officeId && data && <OfficeDetail key={officeId} office={office} offices={data.visible} book={book} plans={data.plans || {}}
+      market={allMarkets.find(m => m.zip===office?.zip)} close={close} open={open} map={toMap} area={seeArea}/>}
+  </div>
 }
-export function DirectoryWorkspace() { return <Suspense fallback={<p className="p-8">Loading directory…</p>}><Workspace /></Suspense> }
+
+export function DirectoryWorkspace() {
+  return <Suspense fallback={<div className="dir-loading" role="status">Loading directory…</div>}><Workspace/></Suspense>
+}

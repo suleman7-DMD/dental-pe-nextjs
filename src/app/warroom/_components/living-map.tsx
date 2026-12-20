@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Layer, Source, Marker, Popup } from "react-map-gl/mapbox"
+import { Layer, Source, Marker, Popup } from "react-map-gl/maplibre"
 import type { FeatureCollection, Feature, Point } from "geojson"
 import { MapContainer } from "@/components/maps/map-container"
 import { tallyBucketCount, type ZipCensusTally } from "@/lib/census/zip-census"

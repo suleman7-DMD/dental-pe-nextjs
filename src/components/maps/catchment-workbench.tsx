@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type mapboxgl from 'mapbox-gl'
+import type maplibregl from 'maplibre-gl'
 import { BookmarkPlus, Check, ChevronDown, Crosshair, Download, ExternalLink, Link2, Loader2, MapPin, Route, X } from 'lucide-react'
 import type { LiveOffice } from '@/lib/directory/live-directory'
 import { displayName } from '@/lib/census/display-name'
-import { BUCKET_META, HEADLINE_BUCKETS } from '@/lib/census/ownership-truth'
+import { csv } from '@/lib/directory/explore'
+import { officeLink } from '@/lib/directory/edition'
 import { MAP_META, mapState } from '@/lib/maps/directory-map'
-import { areaBounds, competitionRange, containsPoint, summarizeDemand, summarizeSupply, validContours, validNode,
+import { areaBounds, competitionRange, officeEvidence, containsPoint, summarizeDemand, summarizeSupply, validContours, validNode,
   type Area, type CatchmentGeometry, type CatchmentNode, type DemandDataset, type DemandSummary, type SupplySummary } from '@/lib/maps/catchment'
 import nodeData from '@/data/catchment-nodes.json'
 
@@ -33,10 +34,11 @@ function download(name: string, data: string, type: string) {
   const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function CatchmentWorkbench({ map, rows, requestedNode, onPickingChange, onOpen, onHomes, syncedAt, stale, suspended, onCommute }: {
-  map: mapboxgl.Map | null; rows: LiveOffice[]; requestedNode: CatchmentNode | null
+export function CatchmentWorkbench({ map, rows, requestedNode, onPickingChange, onOpen, onHomes, syncedAt, stale, suspended, onCommute, onActive }: {
+  map: maplibregl.Map | null; rows: LiveOffice[]; requestedNode: CatchmentNode | null
   onPickingChange: (picking: boolean) => void; onOpen: () => void; onHomes: () => void
   syncedAt?: string; stale?: boolean
+  onActive?: (open:boolean)=>void
   suspended?: boolean; onCommute: (node: CatchmentNode) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -44,12 +46,11 @@ export function CatchmentWorkbench({ map, rows, requestedNode, onPickingChange, 
   const [minutes, setMinutes] = useState<Minutes>(15)
   const [picking, setPicking] = useState(false)
   const [tab, setTab] = useState<'study' | 'compare'>('study')
-  const [lens, setLens] = useState<'market' | 'acquisition'>('market')
   const [saved, setSaved] = useState<SavedStudy[]>([])
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
-  const markerRef = useRef<mapboxgl.Marker | null>(null)
+  const markerRef = useRef<maplibregl.Marker | null>(null)
   const onOpenRef = useRef(onOpen); onOpenRef.current = onOpen
   const pickingCallback = useRef(onPickingChange); pickingCallback.current = onPickingChange
 
@@ -70,13 +71,13 @@ export function CatchmentWorkbench({ map, rows, requestedNode, onPickingChange, 
   }, [])
   useEffect(() => { if (requestedNode) { setNode(requestedNode); setOpen(true); setPicking(false); setTab('study'); setCollapsed(false) } }, [requestedNode])
   useEffect(() => { if (suspended) { setOpen(false); setPicking(false) } }, [suspended])
-  useEffect(() => { if (open) onOpenRef.current() }, [open])
+  useEffect(() => { if (open) onOpenRef.current(); onActive?.(open) }, [open,onActive])
   useEffect(() => {
     pickingCallback.current(picking && open)
     if (!map) return
     const canvas = map.getCanvas()
     if (picking && open) canvas.style.cursor = 'crosshair'
-    const choose = (e: mapboxgl.MapMouseEvent) => {
+    const choose = (e: maplibregl.MapMouseEvent) => {
       if (!picking || !open) return
       const selected = { name: 'Dropped pin', lon: Number(e.lngLat.lng.toFixed(5)), lat: Number(e.lngLat.lat.toFixed(5)) }
       if (!validNode(selected)) { setNotice('Choose a point within the Chicagoland research region.'); return }
@@ -143,7 +144,7 @@ export function CatchmentWorkbench({ map, rows, requestedNode, onPickingChange, 
       'line-color': ['match', ['get', 'contour'], 10, COLORS[10], COLORS[15]], 'line-width': 2.5, 'line-opacity': 0.9,
     } }, before)
     let cancelled = false
-    import('mapbox-gl').then(({ default: mb }) => {
+    import('maplibre-gl').then(({ default: mb }) => {
       if (cancelled) return
       const el = document.createElement('button'); el.type = 'button'; el.setAttribute('aria-label', 'Catchment origin. Drag to move.'); el.title = 'Drag to move your catchment'
       el.className = 'catchment-origin'; el.innerHTML = '<span></span>'
@@ -191,16 +192,13 @@ export function CatchmentWorkbench({ map, rows, requestedNode, onPickingChange, 
   const exportStudy = () => {
     if (!study || !node) return
     download('catchment-study.json', JSON.stringify({ node, minutes, exportedAt: new Date().toISOString(), directorySnapshotAt: syncedAt,
-      geometry: routing.data, demand: study.demand, supply: { ...study.supply, offices: study.supply.offices.map(p => ({ id: p.location_id, name: displayName(p), address: p.address, city: p.city, zip: p.zip, status: mapState(p), ownershipTier: p.ownership_tier, providerNpis: p.provider_npis, yearEstablished: p.year_established })) },
-      sources: { demand: `${window.location.origin}/data/catchments/metadata.json`, routing: 'Mapbox driving; typical conditions; outbound from node', offices: 'Live IL GP directory; all check states; removed records excluded' },
-      limitations: ['All possible = mapped tracked records, not a true market ceiling.', 'NPI headcount is not GP clinical FTE.', 'Demographics are modeled ACS 2020–2024 estimates allocated with 2020 block weights.', 'Practice establishment year is not owner age or retirement intent.'] }, null, 2), 'application/json')
-  }
-  const exportOffices = () => {
-    if (!study) return
-    const cell = (v: unknown) => `"${String(v ?? '').replace(/^[=+@-]/, "'").replaceAll('"', '""')}"`
-    const data = [['Location ID', 'Office', 'Address', 'City', 'ZIP', 'Check status', 'Ownership tier', 'Linked individual NPIs', 'Established year', 'Minutes'],
-      ...study.supply.offices.map(p => [p.location_id, displayName(p), p.address, p.city, p.zip, mapState(p), p.ownership_tier, p.provider_npis?.join('; '), p.year_established, minutes])]
-    download('catchment-offices.csv', data.map(r => r.map(cell).join(',')).join('\r\n'), 'text/csv;charset=utf-8')
+      geometry: routing.data, demand: study.demand, supply: { ...study.supply, offices: study.supply.offices.map(p => ({
+        id: p.location_id, name: displayName(p), address: p.address, city: p.city, zip: p.zip, status: mapState(p),
+        phone: p.phone, website: p.website, evidence: p.proof?.sources, notes: p.profile?.notes,
+        roster: p.profile?.roster, resources: p.profile?.resources,
+      })) },
+      sources: { demand: `${window.location.origin}/data/catchments/metadata.json`, routing: 'Illinois road network © OpenStreetMap contributors, ODbL 1.0. Modeled outbound travel without traffic.', offices: 'Chicagoland general dental offices in the active directory' },
+      limitations: ['Office counts can miss practices and include duplicates.', 'A careers page may cover several locations and may have no current openings.', 'Demographics use modeled ACS 2020–2024 estimates with 2020 block weights.', 'A count of dentist names on a page can differ from staffing.'] }, null, 2), 'application/json')
   }
   const starter = nodeData.nodes.find(n => node && n.lon === node.lon && n.lat === node.lat)
   const waiting = !!node && routing.isFetching && !routing.data
@@ -209,17 +207,17 @@ export function CatchmentWorkbench({ map, rows, requestedNode, onPickingChange, 
 
   if (suspended) return null
   if (!open) return <button type="button" aria-label="Explore drive-time catchments" disabled={!map} onClick={() => { setOpen(true); setCollapsed(false) }}
-    className="absolute left-2 top-[64px] z-20 flex min-h-11 items-center gap-2 rounded-xl border border-[#D7DFD4] bg-white/95 px-3 text-xs font-semibold text-[#253C34] shadow-sm backdrop-blur hover:bg-[#F2F6EF] disabled:opacity-40 sm:left-3 sm:top-[55px]">
-    <Route className="h-4 w-4" /><span>Explore catchments</span><span className="rounded-md bg-[#EEF3E9] px-1.5 py-1 text-[10px] text-[#718168]">10 / 15 min</span>
+    title="Explore 10 and 15 minute drive times" className="map-study-button">
+    <Route/><span>Drive time</span>
   </button>
 
   return <>
     <style>{`.catchment-origin{width:30px;height:30px;background:#fff;border:2px solid #263E36;border-radius:50%;box-shadow:0 0 0 6px rgba(255,255,255,.7),0 3px 15px #263E3640;cursor:grab;display:grid;place-items:center}.catchment-origin span{width:10px;height:10px;background:#263E36;border-radius:50%}`}</style>
     {picking && <div role="status" className="pointer-events-none absolute left-3 right-16 top-[110px] z-30 rounded-xl bg-[#253C34] px-4 py-3 text-center text-xs text-white shadow-lg sm:left-[400px] sm:top-3">Click a road or commercial node to draw its catchment. <span className="opacity-65">Esc to cancel</span></div>}
-    <section aria-label="Catchment research" className={`absolute inset-x-0 bottom-0 z-30 flex flex-col overflow-hidden rounded-t-2xl border border-[#DEE4DA] bg-[#FDFEFB] shadow-[0_10px_45px_-10px_#21382B40] sm:inset-x-auto sm:bottom-3 sm:left-3 sm:top-[55px] sm:w-[365px] sm:rounded-2xl ${collapsed || picking ? 'max-h-[90px] sm:max-h-none' : 'max-h-[55%] sm:max-h-none'}`}>
+    <section aria-label="Catchment research" className={`absolute inset-x-0 bottom-0 z-30 flex flex-col overflow-hidden rounded-t-2xl border border-[#DEE4DA] bg-[#FDFEFB] shadow-[0_10px_45px_-10px_#21382B40] sm:inset-x-auto sm:bottom-3 sm:left-3 sm:top-[68px] sm:w-[365px] sm:rounded-2xl ${collapsed || picking ? 'max-h-[90px] sm:max-h-none' : 'max-h-[55%] sm:max-h-none'}`}>
       <div className="shrink-0 border-b border-[#E4E8DE] bg-[#F0F4EB] px-4 pb-3 pt-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#253C34] text-white"><Route className="h-4 w-4" /></span><div><h2 className="text-sm font-semibold tracking-tight text-[#263D32]">Catchment studio</h2><p className="text-[10px] text-[#718068]">Follow roads. Study the households.</p></div></div>
+          <div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#253C34] text-white"><Route className="h-4 w-4" /></span><div><h2 className="text-sm font-semibold tracking-tight text-[#263D32]">Drive-time analysis</h2><p className="text-[10px] text-[#718068]">Estimated reach along local roads.</p></div></div>
           <div className="flex">{picking && <button onClick={() => setPicking(false)} className="px-2 text-xs font-medium text-[#52694A] sm:hidden">Cancel pin</button>}<button aria-label={collapsed ? 'Expand catchment panel' : 'Collapse catchment panel'} onClick={() => setCollapsed(v => !v)} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-white sm:hidden"><ChevronDown className={`h-4 w-4 ${collapsed ? 'rotate-180' : ''}`} /></button><button aria-label="Close catchment study" onClick={close} className="grid h-9 w-9 place-items-center rounded-lg text-[#5C6D5C] hover:bg-white"><X className="h-4 w-4" /></button></div>
         </div>
       </div>
@@ -242,37 +240,36 @@ export function CatchmentWorkbench({ map, rows, requestedNode, onPickingChange, 
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EDF1E8] p-1" aria-label="Drive time">
               {([10, 15] as const).map(m => <button key={m} onClick={() => setMinutes(m)} aria-pressed={minutes === m} className={`flex min-h-10 items-center justify-center gap-2 rounded-lg text-xs font-semibold ${minutes === m ? 'bg-white shadow-sm' : 'text-[#7E8975]'}`} style={minutes === m ? { color: COLORS[m] } : undefined}><span className="h-2 w-2 rounded-full" style={{ background: COLORS[m] }} />{m} minutes <span className="text-[9px] font-normal opacity-65">{m === 10 ? 'core' : 'reach'}</span></button>)}
             </div>
-            <p className="text-[10px] text-[#87907F]">Driving from this node · typical conditions · no live traffic</p>
+            <p className="text-[10px] text-[#87907F]">Estimated outbound drive · no traffic forecast
+              {routing.data?.roadDate && ' · Roads ' + routing.data.roadDate.slice(0,10)}</p>
             <div className="flex border-b border-[#E7EBDD] text-xs"><button onClick={() => setTab('study')} className={`flex-1 border-b-2 pb-2 font-medium ${tab === 'study' ? 'border-[#344A40] text-[#344A40]' : 'border-transparent text-[#919789]'}`}>Study this node</button><button onClick={() => setTab('compare')} className={`flex-1 border-b-2 pb-2 font-medium ${tab === 'compare' ? 'border-[#344A40] text-[#344A40]' : 'border-transparent text-[#919789]'}`}>Compare <span className="ml-1 rounded bg-[#EEF2E8] px-1.5 text-[10px]">{saved.length}/3</span></button></div>
           </>}
           {waiting && <p role="status" className="flex items-center gap-2 rounded-xl bg-[#F1F5EC] p-4 text-xs text-[#64775B]"><Loader2 className="h-4 w-4 animate-spin" />Following roads for both driving areas…</p>}
+          {(routing.data?.snapMeters ?? 0) > 150 && <p role="status" className="text-xs text-amber-800">The nearest accessible road is {routing.data?.snapMeters} m from this point. Check the origin.</p>}
           {routing.isError && node && <div role="alert" className="rounded-xl bg-[#FFF5E6] p-3 text-xs text-[#895E25]">{routing.error.message}<button onClick={() => void routing.refetch()} className="ml-2 underline">Retry routing</button></div>}
           {notice && <p role="status" className="rounded-lg bg-[#F2F5ED] p-2 text-[11px] text-[#66775E]">{notice}</p>}
           {tab === 'compare' && node && <div className="space-y-3">
             <p className="text-[11px] leading-relaxed text-[#788373]">Save up to three nodes. All use the same {minutes}-minute window and current directory snapshot. Saved on this device.</p>
             {!saved.length && <p className="rounded-xl border border-dashed border-[#C9D4BE] p-5 text-center text-xs text-[#718068]">Save this node to start a comparison.</p>}
             {comparisons.map((s, i) => <div key={`${s.node.lon},${s.node.lat}`} className="rounded-xl border border-[#DFE6D7] bg-white p-3"><div className="flex gap-2"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#EDF2E7] text-[10px] font-bold text-[#52694A]">{String.fromCharCode(65 + i)}</span><button onClick={() => { setNode(s.node); setTab('study') }} className="flex-1 text-left text-xs font-semibold text-[#344A40] hover:underline">{s.node.name}</button><button aria-label={`Remove ${s.node.name} from comparison`} onClick={() => persist(saved.filter((_, n) => n !== i))} className="grid h-7 w-7 place-items-center text-[#96A18D]"><X className="h-3.5 w-3.5" /></button></div>
-              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">{[['Residents', s.study.covered ? approx(s.study.demand?.population) : 'Partial coverage'], ['Median HH income', money(s.study.demand)], ['Confirmed / all possible', `${s.study.supply.confirmed} / ${s.study.supply.possible}`], ['Homes built 2020+', pct(s.study.demand?.recentHousingPct)], ['30+ year dentist-owned', fmt(s.study.supply.established)], ['Tracked ZIP coverage', pct(s.study.demand?.trackedPopulationPct)]].map(([label, value]) => <div key={label}><dt className="text-[#89947F]">{label}</dt><dd className="mt-0.5 font-semibold tabular-nums text-[#344A40]">{value}</dd></div>)}</dl><p className="mt-2 text-[9px] text-[#919A87]">Boundary saved {new Date(s.savedAt).toLocaleDateString()} · select to refresh routing</p></div>)}
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">{[['Residents', s.study.covered ? approx(s.study.demand?.population) : 'Partial coverage'], ['Median HH income', money(s.study.demand)], ['Website or review / all', `${s.study.supply.confirmed} / ${s.study.supply.possible}`], ['Homes built 2020+', pct(s.study.demand?.recentHousingPct)], ['Careers page', fmt(s.study.supply.signals.jobs)], ['Tracked ZIP coverage', pct(s.study.demand?.trackedPopulationPct)]].map(([label, value]) => <div key={label}><dt className="text-[#89947F]">{label}</dt><dd className="mt-0.5 font-semibold tabular-nums text-[#344A40]">{value}</dd></div>)}</dl><p className="mt-2 text-[9px] text-[#919A87]">Boundary saved {new Date(s.savedAt).toLocaleDateString()} · select to refresh routing</p></div>)}
           </div>}
           {tab === 'study' && study && <>
-            <div className="flex gap-1 rounded-lg bg-[#F1F4EC] p-1 text-[11px]"><button aria-pressed={lens === 'market'} onClick={() => setLens('market')} className={`flex-1 rounded-md py-2 ${lens === 'market' ? 'bg-white font-semibold text-[#344A40] shadow-sm' : 'text-[#819074]'}`}>Households & competition</button><button aria-pressed={lens === 'acquisition'} onClick={() => setLens('acquisition')} className={`flex-1 rounded-md py-2 ${lens === 'acquisition' ? 'bg-white font-semibold text-[#344A40] shadow-sm' : 'text-[#819074]'}`}>Acquisition context</button></div>
             <Competition study={study} />
-            {lens === 'market' ? <>
+            <DriveOffices supply={study.supply} minutes={minutes} />
               {census.isPending && <p role="status" className="text-xs text-[#718068]">Loading Census household estimates…</p>}
               {census.isError && <p role="alert" className="text-xs text-[#895E25]">Household estimates unavailable. Office counts still work. <button className="underline" onClick={() => void census.refetch()}>Retry Census</button></p>}
               {study.demand && <Demand study={study} />}
-              {minutes === 15 && supply && demand && demand[10].covered && demand[15].covered && demand[10].summary.population !== null && demand[15].summary.population !== null && <div className="rounded-xl border border-[#E3E7DC] bg-[#FAFBF7] p-3"><p className={sectionLabel}>What the extra 5 minutes adds</p><p className="mt-2 text-xs leading-relaxed text-[#52664B]"><strong>{approx(Math.max(0, demand[15].summary.population - demand[10].summary.population))}</strong> estimated residents and <strong>{fmt(Math.max(0, supply[15].possible - supply[10].possible))}</strong> more possible offices.</p><p className="mt-1 text-[10px] text-[#8A9284]">Difference between windows; tests neighboring-market exposure, not patient leakage.</p></div>}
+              {minutes === 15 && supply && demand && demand[10].covered && demand[15].covered && demand[10].summary.population !== null && demand[15].summary.population !== null && <div className="rounded-xl border border-[#E3E7DC] bg-[#FAFBF7] p-3"><p className={sectionLabel}>What the extra 5 minutes adds</p><p className="mt-2 text-xs leading-relaxed text-[#52664B]"><strong>{approx(Math.max(0, demand[15].summary.population - demand[10].summary.population))}</strong> estimated residents and <strong>{fmt(Math.max(0, supply[15].possible - supply[10].possible))}</strong> more listed offices.</p><p className="mt-1 text-[10px] text-[#8A9284]">Difference between windows; tests neighboring-market exposure, not patient leakage.</p></div>}
               <button onClick={onHomes} className="flex w-full items-center justify-between rounded-xl border border-[#E0E6D8] px-3 py-2.5 text-[11px] font-medium text-[#52694A]">Inspect residential land underneath<ExternalLink className="h-3.5 w-3.5" /></button>
               <button onClick={() => node && onCommute(node)} className="flex w-full items-center justify-between rounded-xl bg-[#EAF0E2] px-3 py-2.5 text-[11px] font-semibold text-[#52694A]">Plan my commute to this node<Route className="h-3.5 w-3.5" /></button>
-            </> : <Acquisition supply={study.supply} />}
-            <details className="rounded-xl border border-[#E2E7DB] bg-white px-3 py-2.5 text-[11px]"><summary className="cursor-pointer font-medium text-[#52694A]">{fmt(study.supply.possible)} offices inside · inspect or export</summary><div className="mt-3 max-h-60 space-y-2 overflow-y-auto">{study.supply.offices.map(p => <a key={p.location_id} href={`/practice/${encodeURIComponent(p.location_id!)}`} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 rounded-lg p-1.5 hover:bg-[#F5F8F0]"><span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: MAP_META[mapState(p)].color }} /><span className="min-w-0"><strong className="block text-[#344A40]">{displayName(p)}</strong><span className="text-[10px] text-[#8A9284]">{p.address} · {p.city}</span></span></a>)}</div><button onClick={exportOffices} className={`${littleButton} mt-3 w-full`}><Download className="h-3 w-3" />Office CSV</button></details>
             <details className="text-[10px] leading-relaxed text-[#8A9284]"><summary className="cursor-pointer font-medium text-[#6F7E65]">Sources, coverage & estimation</summary><div className="mt-2 space-y-2">
-              <p>ACS 2020–2024 estimates allocated to 2020 Census block internal points. Population uses block population weights; income and households use housing-unit weights. New subdivisions since 2020 can be misplaced. Estimates are rounded for screening.</p>
-              <p>Income pools household-income bands before estimating a median. It does not average tract medians. Age and education assume the tract mix within populated blocks. Sampling and spatial-allocation uncertainty remain; no catchment confidence interval is claimed.</p>
+              <p>ACS 2020–2024 estimates allocated to 2020 Census block internal points. Population uses block population weights. Income and households use housing-unit weights. New subdivisions since 2020 can be misplaced. Estimates are rounded for screening.</p>
+              <p>Income pools household-income bands to estimate the median. Age and education assume the tract mix within populated blocks. Sampling and spatial-allocation uncertainty remain.</p>
               <p>{fmt(study.demand?.blockCount)} blocks across {fmt(study.demand?.tractCount)} tracts. {pct(study.demand?.trackedPopulationPct)} of modeled residents fall in tracked ZIP areas (Census ZCTA approximation). {fmt(study.supply.unmappedRegion)} listed offices lack usable coordinates regionwide and cannot be assigned to a catchment.</p>
-              <p>Mapbox driving areas are reachable outward from the origin under typical conditions. Patient travel to the office can differ. Contours are approximate, not municipal borders. The office inventory is incomplete; “all possible” is the mapped tracked set, never a true upper bound on competitors.</p>
-              <p>Office counts ignore map search, area and color filters. Removed records are excluded. Counts reflect {syncedAt ? new Date(syncedAt).toLocaleString() : 'the latest directory snapshot'}. {stale ? 'The feed is reconnecting; these are the last successful counts.' : ''}</p>
-              <p><a className="underline" href="/data/catchments/metadata.json" target="_blank" rel="noopener noreferrer">Dataset provenance & fields</a> · <a className="underline" href="https://docs.mapbox.com/api/navigation/isochrone/" target="_blank" rel="noopener noreferrer">Routing method</a></p>
+              <p>The local Illinois network estimates travel outward from the origin. Patient travel to an office can differ. Areas interpolate between reachable streets and may miss local barriers. Travel outside Illinois, delays in traffic and temporary closures are excluded. Counts include only mapped offices.</p>
+              <p>Office counts ignore map search, area and color filters. Removed records are excluded. Counts reflect {syncedAt ? new Date(syncedAt).toLocaleString() : 'the latest directory snapshot'}. {stale ? 'The feed is reconnecting. These are the last successful counts.' : ''}</p>
+              <p><a className="underline" href="/data/catchments/metadata.json" target="_blank" rel="noopener noreferrer">Dataset provenance & fields</a> · <a className="underline" href="https://github.com/suleman7-DMD/dental-pe-nextjs/tree/main/data/routing" target="_blank" rel="noopener noreferrer">Routing method</a> · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></p>
             </div></details>
           </>}
         </div>
@@ -286,12 +283,16 @@ function Competition({ study }: { study: Study }) {
   const { supply: s, demand: d } = study
   const range = competitionRange(study.covered ? d?.population ?? null : null, s, d?.trackedPopulationPct ?? null)
   return <section aria-label="Catchment competition" className="rounded-xl border border-[#DEE5D5] bg-white p-3.5">
-    <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#89947F]">GP offices · {s.possible} tracked possibilities</p>
-    <div className="mt-2 flex items-baseline gap-2"><strong className="font-mono text-[30px] font-semibold leading-none tracking-tight text-[#263E33]">{s.confirmed}</strong><span className="text-[11px] text-[#829075]">confirmed</span><span className="mx-1 text-[#BDC7B2]">→</span><strong className="font-mono text-[30px] font-semibold leading-none tracking-tight text-[#9B813F]">{s.possible}</strong><span className="text-[11px] text-[#829075]">all possible</span></div>
+    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#52665D]">General dental offices</p>
+    <div className="mt-2 flex items-baseline gap-2"><strong className="font-mono text-[30px] font-semibold leading-none tracking-tight text-[#263E33]">{s.possible}</strong><span className="text-xs text-[#54695E]">in this drive area</span></div>
     <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-[#F1F3EE]">{(['confirmed', 'unresolved', 'unchecked'] as const).map(k => <span key={k} style={{ width: `${s.possible ? 100 * s[k] / s.possible : 0}%`, background: MAP_META[k].color }} />)}</div>
-    <p className="mt-2 flex flex-wrap gap-x-3 text-[10px] text-[#829075]"><span>{s.unresolved} unresolved</span><span>{s.unchecked} unchecked</span><span>{s.possible ? Math.round(100 * s.confirmed / s.possible) : 0}% confirmed</span></p>
-    {range && <div className="mt-3 border-t border-[#EFF2E9] pt-2"><p className="text-[10px] text-[#829075]">Estimated residents per tracked GP office</p><p className="mt-0.5 font-mono text-base font-semibold text-[#344A40]">{approx(range.low, 10)}{range.high !== null ? ` – ${approx(range.high, 10).replace('≈', '')}` : ' · confirmed ratio unavailable'}</p><p className="mt-1 text-[9px] text-[#99A08F]">All possible → confirmed only. No universal “ideal” ratio.</p></div>}
-    <p className="mt-2 text-[9px] leading-relaxed text-[#99A08F]">All tracked offices, regardless of map filters. Possible records may resolve to duplicates; unlisted offices may exist.</p>
+    <p className="mt-2 flex flex-wrap gap-x-3 text-[11px] text-[#52665D]"><span>{s.confirmed} website or review</span><span>{s.unresolved} matching records</span>{s.unchecked > 0 && <span>{s.unchecked} unchecked</span>}</p>
+    {range && <div className="mt-3 border-t border-[#EFF2E9] pt-2">
+      <p className="text-[11px] text-[#52665D]">Estimated residents per listed office</p>
+      <p className="mt-0.5 font-mono text-lg font-semibold text-[#344A40]">{approx(range.low, 10)}</p>
+      {range.high !== null && s.confirmed !== s.possible && <p className="mt-1 text-[11px] text-[#52665D]">{approx(range.high, 10)} counting only website and review matches</p>}
+    </div>}
+    <p className="mt-2 text-[11px] leading-relaxed text-[#647669]">Counts include all offices in the selected coverage area, even those hidden by filters. Local coverage varies.</p>
   </section>
 }
 function Demand({ study }: { study: Study }) {
@@ -304,12 +305,53 @@ function Demand({ study }: { study: Study }) {
     <p className="text-[9px] leading-relaxed text-[#99A08F]">ACS 2020–2024 · modeled within this driving area using 2020 blocks. Income is in 2024 dollars. Household characteristics do not establish payer mix or willingness to pay.</p>
   </section>
 }
-function Acquisition({ supply: s }: { supply: SupplySummary }) {
-  return <section aria-label="Catchment acquisition context" className="space-y-3">
-    <div className="rounded-xl bg-[#F0F4EA] p-3"><p className="text-[10px] font-semibold uppercase tracking-wider text-[#829075]">Existing supply can be the opportunity</p><p className="mt-2 text-xs leading-relaxed text-[#64775B]">Use this lens to find established dentist-owned offices in a viable market. A crowded map alone does not rule out an acquisition.</p></div>
-    <div className="space-y-2 rounded-xl border border-[#E1E7D9] bg-white p-3"><p className="mb-3 text-[10px] font-semibold uppercase tracking-wide text-[#829075]">Census ownership · confirmed offices only</p>{HEADLINE_BUCKETS.map(b => <div key={b} className="flex items-center justify-between gap-3 text-[11px]"><span className="text-[#78866D]">{BUCKET_META[b].label}</span><strong className="font-mono text-[#52694A]">{s.ownership[b]}</strong></div>)}</div>
-    <div className="rounded-xl border border-[#E1E7D9] bg-white p-3"><p className="text-[10px] text-[#829075]">Dentist-owned offices established 30+ years ago</p><p className="mt-1 font-mono text-2xl font-semibold text-[#344A40]">{s.established}</p><p className="mt-1 text-[10px] leading-relaxed text-[#929B87]">{s.ageKnown} dentist-owned offices have a usable establishment year. Business age is not owner age, retirement intent or availability for sale.</p></div>
-    <div className="rounded-xl border border-[#E1E7D9] bg-white p-3"><p className="text-[10px] text-[#829075]">Linked individual NPI records</p><p className="mt-1 font-mono text-2xl font-semibold text-[#344A40]">{s.linkedProviders || '—'}</p><p className="mt-1 text-[10px] leading-relaxed text-[#929B87]">Registry links at {s.linkedOffices} of {s.confirmed} confirmed offices; {s.multiProvider} have multiple linked providers. Distinct NPIs are deduplicated across offices. Records may be stale or include specialists; this is not active GP headcount or clinical FTE.</p></div>
-    <p className="text-[10px] leading-relaxed text-[#89947F]">Collections, patient retention, operatories, payer mix and sale availability belong in practice-specific diligence. No public-data financial score is assigned.</p>
-  </section>
+
+type Signal = keyof SupplySummary['signals']
+const signals: Record<Signal,string> = {
+  jobs:'Careers page', roster2:'2+ dentist names on office page', solo:'States it is solo',
+  payment:'Office payment notes', membership:'Membership plan', weekend:'Weekend hours', teamPages:'Team page',
+}
+function DriveOffices({ supply, minutes }: { supply:SupplySummary; minutes:Minutes }) {
+  const [chosen,setChosen] = useState<Signal | ''>('')
+  const active = chosen && supply.signals[chosen] ? chosen : ''
+  const rows = active ? supply.offices.filter(p=>officeEvidence(p)[active]) : supply.offices
+  if (!supply.possible) return null
+
+  function exportRows() {
+    const data = csv([
+      ['Office ID','Office','Address','City','ZIP','Phone','Website','Evidence','Minutes','Careers','Team page',
+        'Dentist names on office page','Office notes with sources','Practice-wide notes with sources'],
+      ...rows.map(p=>{
+        const notes = (scope:string) => p.profile?.notes?.filter(n=>n.scope===scope)
+          .map(n=>[n.text,n.date,n.link].join(' • ')).join('\n')
+        const team = p.profile?.roster
+        return [p.location_id,displayName(p),p.address,p.city,p.zip,p.phone,p.website,mapState(p),minutes,
+          p.profile?.resources?.links.jobs,p.profile?.resources?.links.team ?? team?.link,
+          team?.scope==='office' ? team.count : '',notes('office'),notes('practice')]
+      }),
+    ])
+    download('drive-area-' + minutes + 'min.csv','\uFEFF' + data,'text/csv;charset=utf-8')
+  }
+  return <details className="rounded-xl border border-[#DCE6E1] bg-white px-3 py-3 text-xs">
+    <summary className="cursor-pointer font-semibold text-[#24564C]">Explore {fmt(supply.possible)} offices and job leads</summary>
+    <label className="mt-3 block font-medium text-[#40594D]">Show offices with
+      <select aria-label="Filter drive area offices" value={active} onChange={e=>setChosen(e.target.value as Signal | '')}
+        className="mt-1 block h-10 w-full rounded-lg border border-[#CCDAD4] bg-white px-2">
+        <option value="">All listed offices ({fmt(supply.possible)})</option>
+        {(Object.keys(signals) as Signal[]).filter(k=>supply.signals[k]).map(k=>
+          <option key={k} value={k}>{signals[k]} ({fmt(supply.signals[k])})</option>)}
+      </select>
+    </label>
+    <p className="mt-2 text-[11px] leading-relaxed text-[#637367]">Team and careers pages can cover several locations. Confirm staffing and openings directly. Missing information stays unknown.</p>
+    <div className="mt-2 max-h-60 divide-y divide-[#EDF1EE] overflow-y-auto overscroll-contain" key={active}>
+      {rows.map(p => <a key={p.location_id} href={officeLink(p)} target="_blank" rel="noopener noreferrer"
+        className="flex min-h-11 items-start gap-2 rounded-lg px-1 py-2 hover:bg-[#F4F8F6]">
+        <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: MAP_META[mapState(p)].color }} />
+        <span className="min-w-0 flex-1"><strong className="block text-[#30493E]">{displayName(p)}</strong>
+          <span className="text-[11px] text-[#637367]">{p.address} · {p.city}</span>
+        </span><ExternalLink className="mt-0.5 h-3.5 w-3.5 text-[#62766C]" />
+      </a>)}
+    </div>
+    <button onClick={exportRows} className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#DCE6E1] text-[#105950]"><Download className="h-3.5 w-3.5"/>Export {fmt(rows.length)} offices to CSV</button>
+  </details>
 }

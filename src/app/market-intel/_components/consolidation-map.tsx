@@ -1,7 +1,8 @@
 'use client'
+import { STREET_STYLE } from '@/lib/maps/basemap'
 
 import { useEffect, useRef, useMemo } from 'react'
-import type mapboxgl from 'mapbox-gl'
+import type maplibregl from 'maplibre-gl'
 import { SectionHeader } from '@/components/data-display/section-header'
 import { ZIP_CENTROIDS, METRO_CENTERS } from '@/lib/constants/zip-centroids'
 import { BUCKET_META } from '@/lib/census/ownership-truth'
@@ -54,7 +55,7 @@ function markerSize(totalPractices: number): number {
 
 export function ConsolidationMap({ zipScores, selectedMetro, tallies }: ConsolidationMapProps) {
   const mapRef = useRef<HTMLDivElement>(null)
-  const mapInstanceRef = useRef<mapboxgl.Map | null>(null)
+  const mapInstanceRef = useRef<maplibregl.Map | null>(null)
 
   const tallyByZip = useMemo(() => {
     const map = new Map<string, ZipCensusTally>()
@@ -148,20 +149,19 @@ export function ConsolidationMap({ zipScores, selectedMetro, tallies }: Consolid
   useEffect(() => {
     if (!mapRef.current || mapData.length === 0) return
 
-    let map: mapboxgl.Map | null = null
+    let map: maplibregl.Map | null = null
 
     const initMap = async () => {
-      const mapboxgl = (await import('mapbox-gl')).default
-      await import('mapbox-gl/dist/mapbox-gl.css')
+      const maplibregl = (await import('maplibre-gl')).default
+      await import('maplibre-gl/dist/maplibre-gl.css')
 
-      mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? ''
 
-      map = new mapboxgl.Map({
+      map = new maplibregl.Map({
         container: mapRef.current!,
-        style: 'mapbox://styles/mapbox/light-v11',
+        style: STREET_STYLE,
         center: [center.lon, center.lat],
         zoom: center.zoom,
-        attributionControl: false,
+        attributionControl: {compact: true},
       })
 
       mapInstanceRef.current = map
@@ -243,7 +243,7 @@ export function ConsolidationMap({ zipScores, selectedMetro, tallies }: Consolid
         })
 
         // Tooltip popup
-        const popup = new mapboxgl.Popup({
+        const popup = new maplibregl.Popup({
           closeButton: false,
           closeOnClick: false,
           maxWidth: '320px',

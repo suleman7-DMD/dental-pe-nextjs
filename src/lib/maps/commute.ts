@@ -4,7 +4,7 @@ export interface CommuteLeg {
   roads: string; snapMeters: number
 }
 export interface CommuteResult {
-  date: string; timezone: string; morning: CommuteLeg; evening: CommuteLeg; fetchedAt: string; avoidTolls: boolean
+  date: string; timezone: string; morning: CommuteLeg; evening: CommuteLeg; fetchedAt: string; avoidTolls: boolean; source?: 'osm' | 'mapbox'; roadDate?: string
 }
 /** Next occurrence, always in the future; weekday and clock use Chicago, not the browser timezone. */
 export function nextWeekday(weekday: number, now = new Date()): string {

@@ -17,7 +17,7 @@ describe('Chicago weekday planning', () => {
 })
 describe('traffic routing contract', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
-  const request = 'http://localhost/api/commute?homeLon=-87.65&homeLat=41.88&workLon=-88.01111&workLat=41.59807&weekday=2'
+  const request = 'http://localhost/api/commute?provider=mapbox&homeLon=-87.65&homeLat=41.88&workLon=-88.01111&workLat=41.59807&weekday=2'
   it('requests different directions and departure times; never doubles one route estimate', async () => {
     vi.stubEnv('NEXT_PUBLIC_MAPBOX_TOKEN', 'test-token')
     const fetcher = vi.fn().mockImplementation(async url => new Response(JSON.stringify({ code: 'Ok', routes: [{

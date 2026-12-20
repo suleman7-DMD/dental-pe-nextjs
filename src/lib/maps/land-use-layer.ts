@@ -1,4 +1,4 @@
-import type mapboxgl from 'mapbox-gl'
+import type maplibregl from 'maplibre-gl'
 import { escapeHtml } from '@/lib/utils/escape-html'
 import { LAND_USE_DETAILS, LAND_USE_FILL, LAND_USE_SOURCE, LAND_USE_VERSION, landUseColor, landUseFilter, landUseGroup, type LandUseMode } from './land-use'
 
@@ -6,7 +6,7 @@ export type LandUseStatus = 'idle' | 'loading' | 'ready' | 'error' | 'zoomed-out
 type Presentation = { mode: LandUseMode | null; opacity: number }
 
 /** Lazy source: no archive or boundary traffic until the user selects land use. */
-export function attachLandUse(map: mapboxgl.Map, gl: typeof mapboxgl, status: (value: LandUseStatus) => void, officeLayer = 'practice-dots') {
+export function attachLandUse(map: maplibregl.Map, gl: typeof maplibregl, status: (value: LandUseStatus) => void, officeLayer = 'practice-dots') {
   let current: Presentation = { mode: null, opacity: 0.65 }
   let failed = false
   const popup = new gl.Popup({ closeButton: false, closeOnClick: false, maxWidth: '310px' })
@@ -35,7 +35,7 @@ export function attachLandUse(map: mapboxgl.Map, gl: typeof mapboxgl, status: (v
     }, firstLabel)
   }
 
-  function inspect(e: mapboxgl.MapLayerMouseEvent) {
+  function inspect(e: maplibregl.MapLayerMouseEvent) {
     if (!current.mode || current.opacity === 0 || !e.features?.[0] ||
       (map.getLayer(officeLayer) && map.queryRenderedFeatures(e.point, { layers: [officeLayer] }).length)) {
       popup.remove()
@@ -54,14 +54,14 @@ export function attachLandUse(map: mapboxgl.Map, gl: typeof mapboxgl, status: (v
       <span style="color:#766f7c">Observed use, not zoning permission. Conditions may have changed.${secondary}${modifier}</span></div>`).addTo(map)
   }
   const clear = () => popup.remove()
-  const error = (e: mapboxgl.ErrorEvent) => {
+  const error = (e: maplibregl.ErrorEvent) => {
     const sourceId = (e as unknown as { sourceId?: string }).sourceId
     if ([LAND_USE_SOURCE, boundary].includes(sourceId ?? '') || /land-use-tiles|land-use\/scope/.test(e.error?.message ?? '')) {
       failed = true
       status('error')
     }
   }
-  const loaded = (e: mapboxgl.MapSourceDataEvent) => {
+  const loaded = (e: maplibregl.MapSourceDataEvent) => {
     if (e.sourceId === LAND_USE_SOURCE && e.isSourceLoaded && !failed) status(map.getZoom() < 7 ? 'zoomed-out' : 'ready')
   }
   const zoom = () => {

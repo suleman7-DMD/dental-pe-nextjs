@@ -1,4 +1,4 @@
-import type { ExpressionSpecification } from 'mapbox-gl'
+import type { ExpressionSpecification } from 'maplibre-gl'
 
 export type SocioeconomicMetric = 'income' | 'education'
 export const SOCIOECONOMIC_SOURCE = 'acs-tracts'

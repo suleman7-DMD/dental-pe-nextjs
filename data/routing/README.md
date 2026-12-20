@@ -1,0 +1,21 @@
+# Chicagoland road estimates
+
+The interactive directory uses MapLibre GL JS and the [OpenFreeMap](https://openfreemap.org/) street map. The two driving tools run against a separate Illinois road file on the application's own server. They need no map-service token. Pins are sent to the application's route handlers. The handlers do not write pin coordinates to a database or send them to a routing vendor in the default mode.
+
+## Source and license
+
+**chicago.bin.gz** is a derived database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), made available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The complete database is available alongside this file. Its source is the [Illinois Geofabrik extract](https://download.geofabrik.de/north-america/us/illinois.html). The adjacent JSON records the precise data timestamp, checksum and counts. The office directory is independent of the road database.
+
+## Method
+
+The builder retains public, drivable streets in the regional part of Illinois. It uses shared OpenStreetMap node IDs for intersections, including at overpasses, and respects tagged one-way roads, many access restrictions, tolls and simple turn restrictions with a single via node. It skips private drives and parking aisles. The app finds nearby connected streets within 500 m, favoring ordinary public roads over service roads and avoiding expressway snap points.
+
+Each edge has a traversal time based on the lower of its tagged speed limit and an assumed speed for that class of road. The assumptions include 19 mph for residential streets, 29 mph for secondary roads and 57 mph for motorways. Intersections add 16 seconds at a tagged traffic signal, 4 seconds at a stop and 2 seconds at a yield sign. Sharp turns can add another 3.5 to 7 seconds. These are static screening assumptions. **No live or rush-hour traffic forecast is included.** Changes to the weekday change the date. Both directions are calculated separately, so one-way streets and restricted turns can change the route.
+
+The commute tool uses A* to connect the two pins. The drive-area tool searches the same directed network outward for 15 minutes, then interpolates travel times up to 320 m from reachable streets on a 160 m grid. It draws 10- and 15-minute contours and counts mapped offices and estimated residents within them. Expressways allow travel but do not generate destinations. Travel in the reverse direction may differ.
+
+Use the results for comparing areas. Construction, missing access restrictions, incomplete toll tags, travel outside Illinois, traffic congestion and the short trip from a road to a front door can materially change the result. Grid interpolation can cross a small barrier. Check another source before relying on a route for navigation.
+
+## Rebuild
+
+The [graph builder](https://github.com/suleman7-DMD/dental-pe-tracker/blob/main/directory/roads.py) needs Python, numpy, scipy and osmium. Run it with an Illinois PBF and the output path `data/routing/chicago.bin.gz` from the frontend root. Check the metadata, rerun the road tests, build the production application and verify both routes before deploying. Updating the office directory does not require rebuilding the roads.

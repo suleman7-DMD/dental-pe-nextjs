@@ -1,4 +1,4 @@
-import type { ExpressionSpecification, FilterSpecification } from 'mapbox-gl'
+import type { ExpressionSpecification, FilterSpecification } from 'maplibre-gl'
 
 export type LandUseMode = 'homes' | 'full' | 'sites'
 export const LAND_USE_SOURCE = 'cmap-land-use'
@@ -54,7 +54,7 @@ export function landUseFilter(mode: LandUseMode): FilterSpecification {
 }
 
 export const landUseColor: ExpressionSpecification = ['match', ['get', 'code'],
-  ...LAND_USE_GROUPS.flatMap(g => [g.codes.length === 1 ? g.codes[0] : [...g.codes], g.color]), '#d9dcdf'] as ExpressionSpecification
+  ...LAND_USE_GROUPS.flatMap(g => [g.codes.length === 1 ? g.codes[0] : [...g.codes], g.color]), '#d9dcdf'] as unknown as ExpressionSpecification
 
 export function validLandUseTile(z: number, x: number, y: number) {
   return [z, x, y].every(Number.isSafeInteger) && z >= 7 && z <= 14 && x >= 0 && y >= 0 && x < 2 ** z && y < 2 ** z

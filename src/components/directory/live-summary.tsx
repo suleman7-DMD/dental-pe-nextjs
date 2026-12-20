@@ -1,47 +1,61 @@
 'use client'
-import { MAP_META } from '@/lib/maps/directory-map'
-import { RefreshCw } from 'lucide-react'
-import { RESEARCH_META, RESEARCH_STATES, summarizeDirectory, type DirectorySnapshot, type ResearchState } from '@/lib/directory/live-directory'
-import type { LiveOffice as Practice } from '@/lib/directory/live-directory'
 
-export function ResearchBadge({ state, grouped = false }: { state: ResearchState; grouped?: boolean }) {
-  const m = grouped ? MAP_META[state === 'updated' ? 'confirmed' : state] : RESEARCH_META[state]
-  return <span title={m.description} className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium" style={{ color: m.color }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: m.color }} />{m.label}</span>
+import Link from 'next/link'
+import { ArrowRight, ExternalLink, RefreshCw } from 'lucide-react'
+import { GRADE, GRADES, shortDate, type Grade } from '@/lib/directory/edition'
+import type { DirectorySnapshot } from '@/lib/directory/live-directory'
+import { number } from '@/lib/directory/markets'
+import { Panel } from './panel'
+
+export function EvidenceBadge({grade}: {grade:Grade}) {
+  const meta = GRADE[grade]
+  return <span className="dir-badge" style={{color:meta.color}} title={meta.description}>
+    <i aria-hidden/>{meta.label}
+  </span>
 }
-export function LiveSummary({ data, stale, refreshing, onRefresh, rows, removed, scope = 'Chicagoland', combineConfirmed = false }: {
-  data?: DirectorySnapshot; stale: boolean; refreshing: boolean; onRefresh: () => void
-  rows?: Practice[]; removed?: Practice[]; scope?: string; combineConfirmed?: boolean
+
+export function MarketSources() {
+  return <>
+    <p>Residents and median household income are Census estimates for ZIP Code Tabulation Areas. These boundaries can differ from postal routes. Income is in 2024 dollars. Margins of error use 90% confidence.</p>
+    <p>Residents per office uses every listed general practice in the ZIP, even when you filter the map. Its margin reflects population uncertainty only. Missing offices, commuters, office size and patients crossing ZIPs can change the picture.</p>
+    <p>The 2023 employer count includes dental offices with payroll, including specialists. A dash marks unavailable data or a ratio with no useful denominator.</p>
+    <p>U.S. Census Bureau · 2020–24 ACS <a href="https://data.census.gov/table/ACSDT5Y2024.B01003" target="_blank" rel="noreferrer">population</a> and <a href="https://data.census.gov/table/ACSDT5Y2024.B19013" target="_blank" rel="noreferrer">household income</a> · <a href="https://www2.census.gov/programs-surveys/cbp/datasets/2023/zbp23detail.zip">ZIP Business Patterns (ZIP file)</a> · NAICS 621210</p>
+  </>
+}
+
+export function About({data,close,review,refresh,refreshing}:{
+  data?:DirectorySnapshot; close:()=>void; review:()=>void; refresh:()=>void; refreshing:boolean
 }) {
-  const visible = rows ?? data?.visible ?? []
-  const excluded = removed ?? data?.removed ?? []
-  const counts = summarizeDirectory(visible)
-  const states = combineConfirmed ? RESEARCH_STATES.filter(s => s !== 'updated') : RESEARCH_STATES
-  const count = (s: ResearchState) => counts[s] + (combineConfirmed && s === 'confirmed' ? counts.updated : 0)
-  return <section aria-label="Live directory summary" className="overflow-hidden rounded-2xl border border-[#E8E5DE] bg-white shadow-sm">
-    <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-      <div><p className="text-[11px] font-medium uppercase tracking-[.14em] text-[#777B79]">{scope} · directory</p>
-        <p className="mt-1 flex items-baseline gap-2"><strong className="text-3xl font-semibold tracking-tight tabular-nums text-[#202824]">{data ? visible.length.toLocaleString() : '—'}</strong><span className="text-sm text-[#6B6B60]">listed practices</span></p></div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {states.map(s => <div key={s} className="flex items-center gap-2"><ResearchBadge state={s} grouped={combineConfirmed} /><span className="text-sm font-semibold tabular-nums text-[#202824]">{data ? count(s).toLocaleString() : '—'}</span></div>)}
-      </div>
-    </div>
-    <div aria-label="Breakdown of practices currently listed" className="flex h-1 w-full bg-[#EFF1EF]">
-      {states.map(s => <div key={s} style={{ width: `${visible.length ? count(s) / visible.length * 100 : 0}%`, backgroundColor: combineConfirmed ? MAP_META[s === 'updated' ? 'confirmed' : s].color : RESEARCH_META[s].color }} />)}
-    </div>
-    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-xs text-[#747970]">
-      <details className="max-w-2xl"><summary className="cursor-pointer hover:text-[#202824]">What these statuses mean</summary>
-        <div className="space-y-2 py-3 leading-relaxed">
-          <p>These groups add up to the current directory. Listed does not mean confirmed. Statuses describe the office validator, not ownership or staffing research.</p>
-          {states.map(s => <p key={s}><strong>{RESEARCH_META[s].label}:</strong> {RESEARCH_META[s].description}</p>)}
-          <p>{data ? excluded.length.toLocaleString() : '—'} records removed by the validator are excluded from this total and the map. Reasons include duplicates, moves, specialists and non-office addresses, as well as closures.</p>
-          <p>The view refreshes every 15 seconds while open and when you return to the tab. It does not establish that every office in a ZIP has been discovered.</p>
-        </div>
+  const core = new Set(data?.zips.filter(z => !z.nearby).map(z => z.zip))
+  const offices = data?.visible.filter(o => core.has(o.zip!)) || []
+  const covered = new Set(offices.map(p => p.zip))
+  const mailing = data?.zips.filter(z => !z.nearby && z.postal && !covered.has(z.zip)).length || 0
+  return <Panel title="About the directory" close={close}>
+    <div className="dir-prose">
+      {data?.edition && <div className="dir-info">
+        <strong>Directory edition · {shortDate(data.edition.asOf)}</strong>
+        <p>{number(offices.length)} general dental offices across {covered.size} of {core.size} tracked ZIPs. {mailing} of the ZIPs without a listing are special mailing codes. A gap can mean we lack evidence.</p>
+        <button type="button" className="dir-plain" disabled={refreshing} onClick={refresh}><RefreshCw className={refreshing ? 'animate-spin' : ''}/>{refreshing ? 'Checking…' : 'Check for updates'}</button>
+      </div>}
+      <h3>How an office qualifies</h3>
+      <p>Each listing represents one location providing general dental care. Multiple dentists can share one practice. Separate offices in a building need distinct evidence. Specialty-only sites and unresolved leads stay off the map.</p>
+      {GRADES.map(g => <div key={g}>
+        <EvidenceBadge grade={g}/><p>{GRADE[g].description}</p>
+      </div>)}
+      <details><summary>Insurance, team sizes and jobs</summary>
+        <p>Each note cites its source and review date. A practice-wide statement can cover multiple branches. Website summaries are extracted automatically. Plan directories can lag changes in participation. We hide entries that conflict with published payment policies.</p>
+        <p>Team counts reflect distinct names on one web page that also matched Illinois dentist records. They can include visiting dentists and omit staff. Career links can lead to general hiring pages. Confirm staffing, openings, benefits and insurance with the office.</p>
       </details>
-      <div className="flex items-center gap-2" role="status">
-        <span className={`h-1.5 w-1.5 rounded-full ${stale ? 'bg-amber-500' : data ? 'bg-emerald-600' : 'bg-slate-300'}`} />
-        <span>{stale ? 'Refresh delayed · showing last saved view' : data ? `Auto-refresh · synced ${new Date(data.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}` : 'Connecting to the live directory…'}</span>
-        <button onClick={onRefresh} disabled={refreshing} aria-label="Refresh directory" className="rounded-md p-1.5 hover:bg-[#F4F5F1] disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /></button>
-      </div>
+      <details><summary>How to compare ZIPs</summary><MarketSources/></details>
+      <details><summary>Data sources and map credits</summary>
+        <p>We use the <a href="https://public.iema.state.il.us/RadHealthFacilitySearch/" target="_blank" rel="noreferrer">Illinois facility registry</a>, <a href="https://download.cms.gov/nppes/NPI_Files.html" target="_blank" rel="noreferrer">CMS NPPES</a>, provider directories, practice websites, business records and individual reviews. Dates indicate publication, retrieval or review.</p>
+        <p>Provider matching uses <a href="https://data.illinois.gov/Business-and-Workforce/Professional-Licensing/pzzh-kp68" target="_blank" rel="noreferrer">Illinois IDFPR Professional Licensing</a> under <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">ODbL</a>. The directory makes no claim about an individual’s credentials.</p>
+        <p>Map locations use Cook, DuPage, Kane and Lake counties, the City of Chicago, Census, <a href="https://openenergyhub.ornl.gov/explore/assets/usa_structures/" target="_blank" rel="noreferrer">ORNL and FEMA USA Structures</a>, the National Address Database and <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noreferrer">Overture Maps Foundation and contributors</a>. An address estimate can differ from the entrance.</p>
+        <p>Streets by OpenFreeMap and OpenMapTiles. Street and routing data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> under ODbL.</p>
+      </details>
+      <h3>Research tools</h3>
+      <button className="dir-plain" type="button" onClick={review}>Review potential offices <ArrowRight/></button>
+      <Link className="dir-plain" href="/deal-flow" prefetch={false}>National deal archive <ExternalLink/></Link>
     </div>
-  </section>
+  </Panel>
 }
