@@ -15,6 +15,8 @@ Find general dental offices to approach in Chicagoland. Start with three areas, 
 
 See [how recommendations work](docs/opportunity-finder.md) for ordering, geography, coverage, uncertainty, privacy and repeatable browser checks.
 
+See [Daily Job Checks](docs/daily-jobs.md) for the public employment contract, durable receipts, change history, privacy boundary and operator recovery.
+
 ## Explore the directory
 
 - **Directory** searches names, phone numbers, streets, cities and ZIPs. Open an office to see its sources, date, address, phone, directions, website and any supported observations. Use Filters to narrow the list.

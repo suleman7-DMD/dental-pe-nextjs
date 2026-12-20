@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "checkedAt": "2025-10-04T08:00:00-04:00",
+  "jobs": [
+    {
+      "office": "office-example-a",
+      "binding": "a0258ebebba63d426635bcaae17a2e3e74bf69e0494f5b6ba063eea51953e7b3",
+      "source": "adp-123456",
+      "posted": null,
+      "timing": "unspecified",
+      "newGrads": false,
+      "schedule": "unspecified",
+      "advertised": null,
+      "change": "found"
+    }
+  ]
+}

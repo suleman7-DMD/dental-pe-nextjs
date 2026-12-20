@@ -1,0 +1,19 @@
+.box {
+  border: 1px solid #b9d9d3;
+  border-radius: 15px;
+  padding: 16px;
+  color: #163f42;
+  background: #f3faf8;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.box h3 { font-size: 17px; font-weight: 650; margin: 0; }
+.box .note { margin: 6px 0 10px; color: #426063; font-size: 13px; line-height: 1.5; }
+.note b { color: #92400e; }
+.box summary { padding: 10px 0; cursor: pointer; font-size: 14px; font-weight: 600; color: #075d51; }
+.list { display: grid; gap: 10px; }
+.list article { border-top: 1px solid #c8dfdb; padding: 10px 0 0; }
+.office { display: grid; text-align: left; width: 100%; color: #114e71; font-size: 14px; min-height: 44px; }
+.office:hover strong { text-decoration: underline; }
+.facts { display: grid; gap: 2px; font-size: 13px; line-height: 1.5; margin-top: 8px; }
+.facts a { color: #075681; text-decoration: underline; text-underline-offset: 3px; padding: 5px 0; }

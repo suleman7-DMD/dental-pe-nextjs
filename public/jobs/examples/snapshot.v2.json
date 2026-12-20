@@ -1,0 +1,82 @@
+{
+  "version": 2,
+  "run": {
+    "id": "run-20251004T120000Z",
+    "revision": 1,
+    "previous": null,
+    "previousComparable": null,
+    "researchAt": "2025-10-04T08:00:00-04:00",
+    "publishedAt": "2025-10-04T08:11:00-04:00",
+    "mode": "snapshot",
+    "completeness": "complete"
+  },
+  "jobs": [
+    {
+      "id": "job-dff9486ece426d6f1389fd18",
+      "office": "office-example-a",
+      "binding": "a0258ebebba63d426635bcaae17a2e3e74bf69e0494f5b6ba063eea51953e7b3",
+      "identity": "verified_single_office",
+      "requisition": "EX-1234",
+      "title": "associate",
+      "schedule": "full",
+      "employment": "employee",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu"
+      ],
+      "shift": {
+        "from": "08:00",
+        "to": "17:00"
+      },
+      "posted": "2025-09-28",
+      "firstSeen": "2025-10-04",
+      "lastVerified": "2025-10-04",
+      "lastChanged": null,
+      "status": "ad_visible",
+      "change": "found",
+      "timing": "unspecified",
+      "compensation": {
+        "advertised": {
+          "min": 140000,
+          "max": 200000,
+          "unit": "year"
+        },
+        "guarantee": {
+          "amount": 700,
+          "unit": "day",
+          "kind": "nonrecoverable",
+          "duration": {
+            "value": 90,
+            "unit": "days"
+          }
+        },
+        "variable": [
+          {
+            "percent": 30,
+            "basis": "adjusted_production"
+          }
+        ],
+        "labFees": "shared",
+        "benefits": [
+          "health",
+          "ce"
+        ]
+      },
+      "clinical": {
+        "mentorship": "offered"
+      },
+      "sources": [
+        {
+          "key": "employer-job-0123456789abcdef",
+          "type": "employer_ad",
+          "checked": "2025-10-04",
+          "reliability": "primary",
+          "current": true,
+          "officeLink": "website"
+        }
+      ]
+    }
+  ]
+}

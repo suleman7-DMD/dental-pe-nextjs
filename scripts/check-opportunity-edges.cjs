@@ -4,7 +4,7 @@ const {chromium,expect}=require('@playwright/test')
 const {readFileSync,mkdirSync}=require('node:fs')
 const base=(process.argv[2]||'http://localhost:3000').replace(/\/$/,'')
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)) throw Error('Run this fixture suite on localhost')
-const path='../.work/next/fixtures/'
+const path=process.env.OPPORTUNITY_FIXTURES || '../.work/next/fixtures/'
 const edition=JSON.parse(readFileSync(path+'nearby.json','utf8'))
 const core=JSON.parse(readFileSync(path+'core.json','utf8'))
 const captures=process.env.CAPTURE_DIR

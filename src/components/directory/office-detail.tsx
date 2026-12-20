@@ -11,6 +11,7 @@ import {
 } from '@/lib/directory/profiles'
 import { NOTE_KEY, type Shortlist } from '@/lib/directory/shortlist'
 import { number, type Market } from '@/lib/directory/markets'
+import {OfficeAds} from './daily-roles'
 import { EvidenceBadge } from './live-summary'
 import { Panel } from './panel'
 import { BookmarkButton, StagePicker } from './office-list'
@@ -172,6 +173,7 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
           }}>{copied ? <Check/> : <Clipboard/>}{copied || 'Copy link'}</button>
         </div>
       </section>
+      <OfficeAds office={office}/>
       {summary}
       {book.ids.has(id) && <section className="dir-section dir-private">
         <div className="dir-section-title"><h3>Job search</h3><StagePicker book={book} id={id}/></div>

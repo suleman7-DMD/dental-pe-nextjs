@@ -1,0 +1,825 @@
+{
+  "$id": "https://dental-pe-nextjs.vercel.app/jobs/jobs.v2.schema.json",
+  "title": "Chicagoland Dental public jobs v2",
+  "description": "Public office observations only. Run the accompanying validator for source, identity, conflict, date and predecessor checks.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 2
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^run-20[0-9]{6}T[0-9]{6}Z(?:-[0-9]{1,5})?$"
+        },
+        "revision": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 2000000000
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?:legacy|run)-20[0-9]{6}T[0-9]{6}Z(?:-[0-9]{1,5})?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "previousComparable": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?:legacy|run)-20[0-9]{6}T[0-9]{6}Z(?:-[0-9]{1,5})?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "researchAt": {
+          "type": "string",
+          "allOf": [
+            {
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            {
+              "pattern": "^20\\d\\d-\\d\\d-\\d\\dT(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z|[+-](?:0\\d|1[0-3]):[0-5]\\d|[+-]14:00)$"
+            }
+          ]
+        },
+        "publishedAt": {
+          "type": "string",
+          "allOf": [
+            {
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            {
+              "pattern": "^20\\d\\d-\\d\\d-\\d\\dT(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z|[+-](?:0\\d|1[0-3]):[0-5]\\d|[+-]14:00)$"
+            }
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "snapshot",
+            "delta"
+          ]
+        },
+        "completeness": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "failed"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "previous",
+        "previousComparable",
+        "researchAt",
+        "publishedAt",
+        "mode",
+        "completeness"
+      ],
+      "additionalProperties": false
+    },
+    "jobs": {
+      "maxItems": 2500,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^job-[a-f0-9]{24}$",
+            "description": "Opaque stable public ID for one office and requisition. Never encode private tracker IDs."
+          },
+          "office": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9-]{3,100}$",
+            "description": "Exact location_id from the expanded public directory. Resolve name, full address including suite, city, state, ZIP, website and coordinates from this row. Do not copy any contact fields."
+          },
+          "binding": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 hex of compact UTF-8 JSON [practice_name,address,city,state,zip,phone,website] in this order. Preserve nulls and exact spelling."
+          },
+          "identity": {
+            "type": "string",
+            "const": "verified_single_office"
+          },
+          "employerGroup": {
+            "type": "string",
+            "enum": [
+              "aspen",
+              "dental_dreams",
+              "heartland",
+              "dentologie",
+              "american_dental",
+              "dental_associates",
+              "pds_health",
+              "family_dental",
+              "other_verified_group"
+            ]
+          },
+          "requisition": {
+            "type": "string",
+            "pattern": "^(?:[A-Z]{0,5}[0-9]{4,9}|[A-Z]{0,4}\\d{4}-\\d{3,8}|[A-Z]{1,5}-\\d{3,9})$"
+          },
+          "title": {
+            "type": "string",
+            "enum": [
+              "dentist",
+              "general_dentist",
+              "associate",
+              "lead",
+              "director",
+              "partner",
+              "locum",
+              "pediatric",
+              "specialist"
+            ]
+          },
+          "schedule": {
+            "type": "string",
+            "enum": [
+              "full",
+              "part",
+              "either",
+              "contract",
+              "unspecified"
+            ]
+          },
+          "employment": {
+            "type": "string",
+            "enum": [
+              "employee",
+              "contractor",
+              "temporary",
+              "permanent"
+            ]
+          },
+          "days": {
+            "minItems": 1,
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "Mon",
+                "Tue",
+                "Wed",
+                "Thu",
+                "Fri",
+                "Sat",
+                "Sun"
+              ]
+            }
+          },
+          "shift": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "hoursPerWeek": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "saturdaysPerMonth": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "posted": {
+            "anyOf": [
+              {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  {
+                    "pattern": "^20\\d\\d-"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstSeen": {
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "pattern": "^20\\d\\d-"
+              }
+            ]
+          },
+          "lastVerified": {
+            "anyOf": [
+              {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  {
+                    "pattern": "^20\\d\\d-"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastChanged": {
+            "anyOf": [
+              {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  {
+                    "pattern": "^20\\d\\d-"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ad_visible",
+              "confirmed_open",
+              "inaccessible",
+              "expired",
+              "missing",
+              "confirmed_closed"
+            ]
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "posted",
+              "found",
+              "changed",
+              "refreshed",
+              "reopened",
+              "unchanged",
+              "unknown",
+              "reposted"
+            ]
+          },
+          "timing": {
+            "type": "string",
+            "enum": [
+              "class2027",
+              "discussion",
+              "unspecified"
+            ]
+          },
+          "newGrads": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ]
+          },
+          "futureStart": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ]
+          },
+          "experienceMonths": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "residency": {
+            "type": "string",
+            "enum": [
+              "required",
+              "preferred",
+              "not_required"
+            ]
+          },
+          "ownership": {
+            "type": "string",
+            "enum": [
+              "partnership",
+              "buy_in",
+              "equity",
+              "paid_associate_to_owner",
+              "path_mentioned",
+              "none"
+            ]
+          },
+          "compensation": {
+            "type": "object",
+            "properties": {
+              "advertised": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000000
+                  },
+                  "max": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000000
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week",
+                      "month",
+                      "year"
+                    ]
+                  }
+                },
+                "required": [
+                  "min",
+                  "max",
+                  "unit"
+                ],
+                "additionalProperties": false
+              },
+              "guarantee": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000000
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week",
+                      "month",
+                      "year"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "guarantee",
+                      "nonrecoverable",
+                      "recoverable_draw",
+                      "draw_unspecified"
+                    ]
+                  },
+                  "duration": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "days",
+                          "shifts",
+                          "weeks",
+                          "months",
+                          "years"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "amount",
+                  "unit",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "variable": {
+                "minItems": 1,
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "percent": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "gross_production",
+                        "adjusted_production",
+                        "net_production",
+                        "production_unspecified",
+                        "collections",
+                        "net_collections"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "percent",
+                    "basis"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "labFees": {
+                "type": "string",
+                "enum": [
+                  "deducted",
+                  "shared",
+                  "covered"
+                ]
+              },
+              "labFeePercent": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "signingBonus": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000000
+              },
+              "ceAllowance": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2000000
+              },
+              "benefits": {
+                "minItems": 1,
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "health",
+                    "vision",
+                    "dental",
+                    "life",
+                    "disability",
+                    "malpractice",
+                    "retirement",
+                    "pto",
+                    "ce",
+                    "relocation",
+                    "licensure",
+                    "visa",
+                    "tuition"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "clinical": {
+            "type": "object",
+            "properties": {
+              "mentorship": {
+                "type": "string",
+                "enum": [
+                  "offered",
+                  "on_site",
+                  "structured",
+                  "none"
+                ]
+              },
+              "otherDentists": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "overlap",
+                  "absent"
+                ]
+              },
+              "patients": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "period": {
+                    "type": "string",
+                    "enum": [
+                      "shift",
+                      "day",
+                      "week",
+                      "month"
+                    ]
+                  }
+                },
+                "required": [
+                  "min",
+                  "max",
+                  "period"
+                ],
+                "additionalProperties": false
+              },
+              "newPatientsPerMonth": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  }
+                },
+                "required": [
+                  "min",
+                  "max"
+                ],
+                "additionalProperties": false
+              },
+              "assistants": {
+                "type": "string",
+                "enum": [
+                  "dedicated",
+                  "shared",
+                  "available",
+                  "none"
+                ]
+              },
+              "hygiene": {
+                "type": "string",
+                "enum": [
+                  "dedicated",
+                  "shared",
+                  "available",
+                  "none"
+                ]
+              },
+              "procedures": {
+                "minItems": 1,
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "general",
+                    "restorative",
+                    "endo",
+                    "surgery",
+                    "implants",
+                    "aligners",
+                    "pediatric",
+                    "cosmetic",
+                    "perio",
+                    "prosthetics",
+                    "sedation"
+                  ]
+                }
+              },
+              "technology": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "digital_xray",
+                    "scanner",
+                    "cbct",
+                    "cad_cam",
+                    "microscope",
+                    "laser",
+                    "3d_printing",
+                    "digital_records"
+                  ]
+                }
+              },
+              "mix": {
+                "type": "object",
+                "properties": {
+                  "basis": {
+                    "type": "string",
+                    "enum": [
+                      "visits",
+                      "patients",
+                      "collections"
+                    ]
+                  },
+                  "ppo": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "medicaid": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "selfPay": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "other": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "basis"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "sources": {
+            "minItems": 1,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "first-dental",
+                            "bloomingdale",
+                            "cds-flex",
+                            "cds-sloop",
+                            "cds-smile-science",
+                            "djc-11266",
+                            "paycor-flossmoor",
+                            "aspen-R2026-014872"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^(?:adp-\\d{6,9}|indeed-[0-9a-f]{16}|hireology-\\d{6,9}|aspen-R20\\d\\d-\\d{6}|djc-\\d{4,7})$"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^(?:office-careers|office-site|office-notice|employer-job|society-ad|board-ad)-[a-f0-9]{16}$"
+                    }
+                  ]
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "employer_ad",
+                    "employer_notice",
+                    "society",
+                    "board",
+                    "agency"
+                  ]
+                },
+                "checked": {
+                  "type": "string",
+                  "allOf": [
+                    {
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    {
+                      "pattern": "^20\\d\\d-"
+                    }
+                  ]
+                },
+                "reliability": {
+                  "type": "string",
+                  "enum": [
+                    "primary",
+                    "corroborated",
+                    "secondary"
+                  ]
+                },
+                "current": {
+                  "type": "boolean"
+                },
+                "officeLink": {
+                  "type": "string",
+                  "enum": [
+                    "website",
+                    "careers",
+                    "work"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "type",
+                "checked",
+                "reliability",
+                "current"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "conflicts": {
+            "minItems": 1,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pay",
+                "schedule",
+                "graduates",
+                "mentorship",
+                "ownership",
+                "experience",
+                "clinical",
+                "posted"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "office",
+          "binding",
+          "identity",
+          "title",
+          "schedule",
+          "posted",
+          "firstSeen",
+          "lastVerified",
+          "lastChanged",
+          "status",
+          "change",
+          "timing",
+          "sources"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "run",
+    "jobs"
+  ],
+  "additionalProperties": false
+}
