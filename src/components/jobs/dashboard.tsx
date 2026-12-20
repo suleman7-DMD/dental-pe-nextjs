@@ -21,10 +21,11 @@ const qty=(n:number)=>n===1?'1 change':n+' changes'
 export function DailyLink({expanded=false}:{expanded?:boolean}) {
   const {board,jobView}=useFinder()
   const {receipt,loading,stale,error,now}=useJobs()
-  const {active,updates}=board.results
+  const {active,ranked,updates}=board.results
   const n=updates.filter(u=>within(u.event.at,1,now)).length
   const summary=loading?'Checking ads…':!receipt?'Check unavailable':stale?'Refresh overdue':
-    error || receipt.health.problem?'Check limited':ads(active.length)+' · '+(n?qty(n)+' today':'No changes today')
+    error || receipt.health.problem?'Check limited':!within(receipt.run.researchAt,1,now)?'Last check '+shortDay(receipt.run.researchAt):
+    ads(ranked.length)+(board.count?' in search':'')+' · '+(n?qty(n)+' today':'No changes today')
   return <section className="jc-invite">
     <button className="jc-start" onClick={()=>jobView(true)} aria-label="Daily Job Checks">
       <span className="jc-bell"><BellRing size={18}/></span>
@@ -63,7 +64,7 @@ function Card({match:m}:{match:Match}) {
     <JobSignals ad={a} office={o}/>
     <PayLines ad={a}/>
     {info.guarantee && <p className="jc-sub">Daily guarantee mentioned · Amount unknown</p>}
-    <div className="jc-sub">{date} · Checked {shortDay(l.observedAt)}</div>
+    <div className="jc-sub">{date} · {a.status==='missing'?'Missing since '+shortDay(l.statusAt):'Checked '+shortDay(l.observedAt)}</div>
     {(prefs.home || m.miles!=null) && <p className="jc-trip">
       {prefs.home && <><CarFront size={15}/>{driveLabel(fit.drive)}</>}
       {m.miles!=null && <><MapPin size={14}/>{m.miles.toFixed(1)} mi</>}</p>}
@@ -85,6 +86,8 @@ function Card({match:m}:{match:Match}) {
 type FeedGroup='all'|'new'|'improved'|'check'
 function Changes() {
   const {board:{settings,change,results},open,book}=useFinder()
+  const {receipt,now}=useJobs()
+  const waiting=settings.period===1 && receipt && !within(receipt.run.researchAt,1,now)
   const [group,select]=useState<FeedGroup>('all')
   const [more,reveal]=useState(2)
   const {updates}=results
@@ -92,7 +95,7 @@ function Changes() {
     {key:'all',label:'All',items:updates},
     {key:'new',label:'New',items:updates.filter(e=>newlyListed(e.event))},
     {key:'improved',label:'Improved',items:updates.filter(e=>e.event.improved)},
-    {key:'check',label:'Verify',items:updates.filter(e=>needsCheck(e.event))},
+    {key:'check',label:updates.some(e=>e.event.kind==='confirmed_closed')?'Off list':'Verify',items:updates.filter(e=>needsCheck(e.event))},
   ]
   const items=categories.find(c=>c.key===group && c.items.length)?.items ?? updates
   return <section className="jc-changes" aria-label="Daily changes">
@@ -100,7 +103,9 @@ function Changes() {
       {periods.map(n=><button key={n} onClick={()=>{change({period:n});select('all');reveal(2)}} aria-pressed={settings.period===n}>
         {n===1?'Today':!n?'All':n+' days'}</button>)}
     </div>
-    {!updates.length?<p className="jc-zero">No recorded changes {settings.period===1?'today':'in this period'} for this search.</p>:<>
+    {!updates.length?waiting?<div className="jc-zero">
+      Today’s check hasn’t arrived. <button className="jc-inline" onClick={()=>{change({period:7});select('all');reveal(2)}}>See the last 7 days</button>
+    </div>:<p className="jc-zero">No recorded changes {settings.period===1?'today':'in this period'} for this search.</p>:<>
       <div className="jc-tallies" aria-label="Change types">
         {categories.map(c=><button key={c.key} onClick={()=>{select(c.key);reveal(4)}} disabled={!c.items.length}
           aria-pressed={c.items===items}><b>{c.items.length}</b> {c.label}</button>)}

@@ -42,6 +42,9 @@ async function run(browser,width) {
     if (url.origin===base && url.pathname.startsWith('/api/')) requests.push({path:url.pathname,method:r.method(),query:url.search,body:r.postData()})
   })
   if (fixtures) {
+    // Keep the office fixture stable if the real daily publication advances.
+    // Exercise the job endpoint separately in jobs:browser and jobs:scenarios.
+    await page.route('**/api/daily-roles/history',r=>r.fulfill({status:503,json:{error:'Unavailable'}}))
     await page.route('**/api/directory-live*',route=>{
       const file=route.request().url().includes('nearby=1')?'nearby':'core'
       const tag='"'+file+'-snapshot"'

@@ -81,9 +81,9 @@ async function run(browser:Browser,width:number,{data,days}:Awaited<ReturnType<t
     if(failed) Object.assign(view.receipt.health,{problem:'malformed',failures:1})
     return route.fulfill({json:{...view,pages:1,page:0}})
   })
-  const visit=async(n:number,at=n)=>{
+  const visit=async(n:number,at=n,offset=0)=>{
     day=n
-    await page.clock.setFixedTime(new Date(when(at)))
+    await page.clock.setFixedTime(new Date(when(at)+offset))
     await page.goto(base+'/?hiring=1',{waitUntil:'domcontentloaded'})
     if(!down) await expect(dash.locator('.jc-list-head')).toBeVisible({timeout:40000})
   }
@@ -144,6 +144,12 @@ async function run(browser:Browser,width:number,{data,days}:Awaited<ReturnType<t
     await expect(office.locator('.jc-terms').first()).toContainText('2 including confirmed reopenings')
     await expect(office.locator('.jc-terms').first()).toContainText('1 recorded')
     await screenshot('reopened')
+    await visit(7,8,-3*3600_000) // Before the following morning's research window.
+    await dash.locator('.jc-range').getByText('Today').click()
+    await expect(dash).toContainText('Today’s check hasn’t arrived')
+    await expect(map).toHaveAttribute('data-mapped-count','1')
+    await dash.getByText('See the last 7 days').click()
+    await expect(dash.locator('.jc-changes')).toContainText('Employer confirmed reopening')
     failed=true
     await visit(7,9)
     await expect(dash).toContainText('Refresh overdue')

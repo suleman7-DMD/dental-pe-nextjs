@@ -12,12 +12,11 @@ export function jobMap(search:Search,results:Results,settings:Settings):MapData 
   const features:GeoJSON.Feature<GeoJSON.Point>[]=[]
   const atPin=new Map<string,number>()
   let missing=0,approx=0
-  const allAds=new Set(results.active.map(m=>m.ad.office))
   for(const {row,eligible} of search.byId.values()) {
     const ads=results.offices.get(row.id)
     // Hide offices excluded by a job filter. Optional context adds genuinely
     // unknown locations without recoloring unrelated jobs as unknown.
-    if(!ads && (!settings.context || !eligible || allAds.has(row.id))) continue
+    if(!ads && (!settings.context || !eligible || !results.unknown.has(row.id))) continue
     if(!row.point) {missing++;continue}
     const i=!ads?4:ads.some(a=>a.flags.paid)?0:ads.some(a=>a.flags.class2027)?1:ads.some(a=>a.flags.grads)?2:3
     const key=legend[i]

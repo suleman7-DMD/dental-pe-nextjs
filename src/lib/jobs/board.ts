@@ -114,15 +114,31 @@ function match(pair:Pair,fit:Fit,p:Preferences,s:Settings,book:Personal,now:numb
   }
   return {...pair,fit,info,miles,seconds,flags,pay:payFloor(a,s),fresh:!stale && hiring(listing,now),ad:a,...scoreJob(a,info,fit,p,s.weights)}
 }
-function isPractice(m:Match,k:Settings['practice']) {
+function isPractice(fit:Fit,k:Settings['practice'],group?:Ad['employerGroup']) {
   if(k==='all') return true
-  const has=(name:string)=>m.fit.row.facts.get(name)?.kind==='documented'
-  if(k==='affiliated') return has('affiliated') || has('dso') || has('dentist_group') || !!m.ad.employerGroup
+  const has=(name:string)=>fit.row.facts.get(name)?.kind==='documented'
+  if(k==='affiliated') return has('affiliated') || has('dso') || has('dentist_group') || !!group
   return has(k)
 }
 function allows(m:Match,s:Settings) {
-  return s.flags.every(f=>m.flags[f]) && isPractice(m,s.practice) &&
+  return s.flags.every(f=>m.flags[f]) && isPractice(m.fit,s.practice,m.ad.employerGroup) &&
     (!s.radius || (m.miles!=null && m.miles<=s.radius)) && (!s.minimum || (m.pay!=null && m.pay>=s.minimum))
+}
+function unknownOffices(search:Search,prefs:Preferences,s:Settings,book:Personal,zip:string,scoped:Match[]) {
+  const ids=new Set<string>()
+  if(!s.context) return ids
+  const known=new Set(scoped.filter(m=>m.fresh).map(m=>m.ad.office))
+  const origin=center(s.centerZip||prefs.home)
+  for(const fit of search.byId.values()) {
+    const {row}=fit
+    if(!fit.eligible || known.has(row.id) || (zip && row.zip!==zip)) continue
+    if(!isPractice(fit,s.practice)) continue
+    if(s.radius && (!origin || !row.point || distanceMiles(origin,row.point)>s.radius)) continue
+    if(s.flags.includes('saved') && !book.ids.has(row.id)) continue
+    if(s.flags.includes('uncontacted') && book.stages[row.id] && book.stages[row.id]!=='interested') continue
+    ids.add(row.id)
+  }
+  return ids
 }
 function compare(a:Match,b:Match,sort:Settings['sort']) {
   const posted=(b.ad.posted??'').localeCompare(a.ad.posted??'')
@@ -162,6 +178,7 @@ export function jobResults(pairs:Pair[],events:Activity[],search:Search,prefs:Pr
   }).sort((a,b)=>Date.parse(b.event.at)-Date.parse(a.event.at) ||
     Number(newlyListed(b.event))-Number(newlyListed(a.event)) || b.match.score-a.match.score)
   const active=scoped.filter(m=>liveStatus(m.ad.status))
-  return {ranked,fresh,offices,updates,active,all:fits,needs:fits.filter(m=>!liveStatus(m.ad.status)),scoped}
+  const unknown=unknownOffices(search,prefs,s,book,zip,scoped)
+  return {ranked,fresh,offices,updates,active,unknown,all:fits,needs:fits.filter(m=>!liveStatus(m.ad.status)),scoped}
 }
 export type Results=ReturnType<typeof jobResults>

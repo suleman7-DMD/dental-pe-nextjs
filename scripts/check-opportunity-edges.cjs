@@ -35,6 +35,8 @@ async function view(browser,width=390,{noGL=false,blocked=false,error=false}={})
       return route.fulfill({json:expanded ? edition:core,headers:{etag}})
     }
     if(url.pathname==='/api/commute-screen') return route.fulfill({status:503,json:{error:'Road model unavailable'}})
+    if(url.pathname==='/api/daily-roles/history' && req.method()==='GET' && !url.search)
+      return route.fulfill({status:503,json:{error:'Ad feed unavailable'}})
     failures.push('Unexpected endpoint '+url.pathname)
     return route.abort()
   })

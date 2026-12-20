@@ -107,7 +107,8 @@ function JobDetail({pair,book,showSave}:{pair:Pair;book:Shortlist;showSave:boole
     <div className="jc-job-title"><h4>{titles[a.title]}{schedules[a.schedule] && ' · '+schedules[a.schedule]}</h4>
       <span data-past={!current}>{current?statuses[a.status]:liveStatus(a.status)?'Last known ad':statuses[a.status]}</span></div>
     {a.requisition && <p className="jc-sub">Requisition {a.requisition}</p>}
-    <p className="jc-sub">{a.posted?'Posted '+shortDay(a.posted):'Posting date unknown'}{a.lastListed && ' · Listed '+shortDay(a.lastListed)} · Checked {shortDay(l.observedAt)}</p>
+    <p className="jc-sub">{a.posted?'Posted '+shortDay(a.posted):'Posting date unknown'}{a.lastListed && ' · Listed '+shortDay(a.lastListed)} · {a.status==='missing'?'Missing since '+shortDay(l.statusAt):'Checked '+shortDay(l.observedAt)}</p>
+    {!current && l.lastActiveAt && <p className="jc-sub">Last active check {shortDay(l.lastActiveAt)}</p>}
     {!current && <p className="jc-warning">{a.status==='confirmed_closed'?'The employer confirmed closure.':'Current availability is unknown.'} Any terms shown are historical.</p>}
     <JobSignals ad={a} office={office}/>
     <PayLines ad={a}/>

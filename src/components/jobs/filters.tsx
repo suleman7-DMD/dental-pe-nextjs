@@ -79,7 +79,7 @@ export function JobFilters() {
       <fieldset><legend>Hiring Now map</legend>
         <label className="jc-check"><input type="checkbox" checked={s.context} onChange={e=>change({context:e.target.checked})}/> Show offices with unknown hiring</label>
         <div className="jc-map-key">{jobKey.map(k=><span key={k.label}><i style={{backgroundColor:k.color}}/>{k.label}</span>)}</div>
-        <small>One color per office, in this order. Only current ads appear as hiring leads. Confirm vacancies directly.</small>
+        <small>One color per office, in this order. Gray dots show offices without a current ad inside your area, practice and commute limits. Confirm vacancies directly.</small>
       </fieldset>
     </div>
   </Panel>

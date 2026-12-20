@@ -74,6 +74,16 @@ describe('one evidence model for list, locations and map',()=>{
     expect(elapsed('2026-03-08T05:59:00Z','2026-03-08T06:00:00Z')).toBe(1)
     expect(elapsed('2026-11-01T06:00:00Z','2026-11-01T07:00:00Z')).toBe(0)
   })
+  it('keeps optional unknown pins inside applicable location and private filters',()=>{
+    const rows=[pair(1,{status:'expired'}),pair(2,{status:'inaccessible'}),pair(3,{schedule:'part'})]
+    const pins=(opts:Partial<Settings>)=>setup(rows,{context:true,...opts}).map.dots.features.map(f=>f.properties?.id)
+    expect(pins({})).toEqual(['test-1','test-2','test-3'])
+    expect(pins({flags:['full']})).toEqual(['test-1','test-2'])
+    expect(pins({radius:4})).toEqual(['test-1'])
+    expect(pins({flags:['saved']})).toEqual([])
+    expect(pins({practice:'dso'})).toEqual([])
+    expect(setup(rows,{context:true},true).map.legend[0].label).toBe('Unknown')
+  })
   it('groups only repeated terms sharing a careers page, keeping every individual ID',()=>{
     const rows=[1,2,3].map(i=>pair(i,{sources:[{key:'adp-12345'+i,type:'employer_ad',current:true,checked:'2025-10-04'}]}))
     for(const p of rows) p.office.profile={resources:{date:'2025-10-04',links:{jobs:'https://careers.example.org/'}}}
