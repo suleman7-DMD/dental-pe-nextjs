@@ -4,11 +4,12 @@ const { chromium, webkit, expect } = require('@playwright/test')
 const {existsSync,readFileSync,mkdirSync}=require('node:fs')
 const base=(process.argv[2]||'http://localhost:3000').replace(/\/$/,'')
 const fixtures=process.argv.includes('--fixtures')
+const fixtureDir=process.env.OPPORTUNITY_FIXTURES || '../.work/next/fixtures/'
 const captures=process.env.CAPTURE_DIR
 const sizes=process.env.WIDTHS?.split(',').map(Number) || [1440,390,320]
 const wait={timeout:35000}
 if (fixtures && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)) throw Error('Fixtures are only for local use')
-if (fixtures && !existsSync('../.work/next/fixtures/nearby.json')) throw Error('Provide the fixed public snapshots for --fixtures')
+if (fixtures && !existsSync(fixtureDir+'nearby.json')) throw Error('Provide the fixed public snapshots for --fixtures')
 if (captures) mkdirSync(captures,{recursive:true})
 
 async function run(browser,width) {
@@ -48,7 +49,7 @@ async function run(browser,width) {
       // Return the identical fixture on refresh there. Production uses HTTP.
       if(browser.browserType().name()!=='webkit' && route.request().headers()['if-none-match']===tag)
         return route.fulfill({status:304,headers:{etag:tag}})
-      return route.fulfill({status:200,contentType:'application/json',headers:{etag:tag},body:readFileSync('../.work/next/fixtures/'+file+'.json')})
+      return route.fulfill({status:200,contentType:'application/json',headers:{etag:tag},body:readFileSync(fixtureDir+file+'.json')})
     })
   }
   page.setDefaultTimeout(wait.timeout)

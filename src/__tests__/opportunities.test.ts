@@ -234,7 +234,7 @@ describe('office-level evidence for recommendations',()=>{
   })
 })
 
-const dir='../.work/next/fixtures/'
+const dir=process.env.OPPORTUNITY_FIXTURES || '../.work/next/fixtures/'
 describe.skipIf(!existsSync(dir+'manifest.json'))('fixed public editions',()=>{
   for (const file of ['core.json','nearby.json']) it('reconciles '+file+' to the published scope',()=>{
     const manifest=JSON.parse(readFileSync(dir+'manifest.json','utf8'))

@@ -27,13 +27,18 @@ const fixed = new Map<string,[string,string?]>([
 ])
 export function adSource(key:string): [string,string?] | undefined {
   if (fixed.has(key)) return fixed.get(key)
-  if (/^adp-\d{6}$/.test(key)) return ['ADP '+key.slice(4)+' · Employer careers','https://www.dentaldreams.com/careers/']
+  if (/^adp-\d{6,9}$/.test(key)) return ['ADP '+key.slice(4)]
   if (/^indeed-[a-f0-9]{16}$/.test(key)) return ['Indeed · '+key.slice(7)]
-  if (/^hireology-\d{6,9}$/.test(key)) return ['Hireology '+key.slice(10),'https://careers.hireology.com/americandentalassociates/'+key.slice(10)+'/description']
-  if (/^aspen-R20\d\d-\d{6}$/.test(key)) return ['Aspen '+key.slice(6),'https://careers.aspendental.com/us/en/job/'+key.slice(6)+'/-Associate-Dentist']
+  if (/^hireology-\d{6,9}$/.test(key)) return ['Hireology '+key.slice(10)]
+  if (/^aspen-R20\d\d-\d{6}$/.test(key)) return ['Aspen '+key.slice(6)]
+  if (/^djc-\d{4,7}$/.test(key)) return ['Dentist Job Connect '+key.slice(4)]
 }
+// Keep the v1 validator and its machine-readable schema in lockstep.
+export const sourceKeys = [...fixed.keys()]
+// Matches decisions.IDENTIFIER. The directory join is mandatory for all IDs.
+export const officeIdPattern = /^[a-zA-Z0-9-]{3,100}$/
 const exact = (v:unknown, fields:string) => !!v && typeof v==='object' && !Array.isArray(v) &&
-  Object.keys(v).sort().join(' ')===fields
+  Object.keys(v).length===fields.split(' ').length && fields.split(' ').every(k=>Object.hasOwn(v,k))
 function validDate(s:string) {
   return /^20\d\d-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) &&
     new Date(s).toISOString().slice(0,10)===s
@@ -49,14 +54,14 @@ function validPay(a:DailyAd['advertised']) {
 export function parseFeed(input:unknown, now=Date.now()):DailyFeed {
   const v=input as DailyFeed
   if (!exact(v,'checkedAt jobs version') || v.version!==1 || typeof v.checkedAt!=='string' ||
-    !/^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/.test(v.checkedAt) ||
+    !/^20\d\d-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/.test(v.checkedAt) ||
     !validDate(v.checkedAt.slice(0,10)) || !Number.isFinite(Date.parse(v.checkedAt)) ||
     Date.parse(v.checkedAt)>now+300000 || !Array.isArray(v.jobs) || !v.jobs.length ||
     v.jobs.length>1000) throw Error('Invalid job check')
   const seen=new Set<string>()
   for (const a of v.jobs) {
     if (!exact(a,'advertised binding change newGrads office posted schedule source timing') ||
-        typeof a.office!=='string' || !/^(?:[a-f0-9]{16}|iema-[0-9]{7}|site-[a-f0-9]{16})$/.test(a.office) ||
+        typeof a.office!=='string' || !officeIdPattern.test(a.office) ||
         typeof a.binding!=='string' || !/^[a-f0-9]{64}$/.test(a.binding) ||
         typeof a.source!=='string' || !adSource(a.source) || seen.has(a.source) ||
         typeof a.newGrads!=='boolean' || !validPay(a.advertised) ||
@@ -72,6 +77,11 @@ export function parseFeed(input:unknown, now=Date.now()):DailyFeed {
 }
 
 export type OfficeKey=Pick<LiveOffice,'practice_name'|'address'|'city'|'state'|'zip'|'phone'|'website'>
+export function directOffice(p:LiveOffice) {
+  return !p.archive && p.proof?.grade==='direct' && !p.profile?.notes?.some(n=>n.kind==='contact') &&
+    (!p.web_check || ['open_verified','open_corrected'].includes(p.web_check.effect)) &&
+    !!p.practice_name && !!p.address && !!p.city && !!p.zip && !!p.state
+}
 export async function officeBinding(p:OfficeKey) {
   const fields=[p.practice_name,p.address,p.city,p.state,p.zip,p.phone,p.website]
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(fields)))
@@ -86,9 +96,10 @@ export async function linkAds(feed:DailyFeed,offices:LiveOffice[]) {
   }
   const results=await Promise.all(feed.jobs.map(async ad=>{
     const office=byId.get(ad.office)
-    if (!office || office.archive || office.proof?.grade!=='direct' ||
+    if (!office || !directOffice(office) ||
         await officeBinding(office)!==ad.binding) return null
-    return {ad,office}
+    return {ad:ad.source==='cds-sloop' || /\bsloop dental\b/i.test(office.practice_name || '') ?
+      {...ad,advertised:null} : ad,office}
   }))
   return results.filter(r=>r!==null)
 }

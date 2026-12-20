@@ -1,0 +1,183 @@
+{
+  "$id": "https://dental-pe-nextjs.vercel.app/jobs/jobs.v1.schema.json",
+  "title": "Chicagoland Dental public jobs v1",
+  "description": "Public office observations only. Run the accompanying validator for source, identity, conflict, date and predecessor checks.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "checkedAt": {
+      "type": "string",
+      "allOf": [
+        {
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        {
+          "pattern": "^20\\d\\d-\\d\\d-\\d\\dT(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:Z|[+-](?:0\\d|1[0-3]):[0-5]\\d|[+-]14:00)$"
+        }
+      ]
+    },
+    "jobs": {
+      "minItems": 1,
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "office": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9-]{3,100}$",
+            "description": "Exact location_id from the expanded public directory. Resolve name, full address including suite, city, state, ZIP, website and coordinates from this row. Do not copy any contact fields."
+          },
+          "binding": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 hex of compact UTF-8 JSON [practice_name,address,city,state,zip,phone,website] in this order. Preserve nulls and exact spelling."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "first-dental",
+                  "bloomingdale",
+                  "cds-flex",
+                  "cds-sloop",
+                  "cds-smile-science",
+                  "djc-11266",
+                  "paycor-flossmoor",
+                  "aspen-R2026-014872"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^(?:adp-\\d{6,9}|indeed-[0-9a-f]{16}|hireology-\\d{6,9}|aspen-R20\\d\\d-\\d{6}|djc-\\d{4,7})$"
+              }
+            ]
+          },
+          "posted": {
+            "anyOf": [
+              {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  {
+                    "pattern": "^20\\d\\d-"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule": {
+            "type": "string",
+            "enum": [
+              "full",
+              "part",
+              "either",
+              "contract",
+              "unspecified"
+            ]
+          },
+          "timing": {
+            "type": "string",
+            "enum": [
+              "class2027",
+              "discussion",
+              "unspecified"
+            ]
+          },
+          "newGrads": {
+            "type": "boolean"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "posted",
+              "found",
+              "changed",
+              "refreshed",
+              "reopened",
+              "unchanged",
+              "unknown"
+            ]
+          },
+          "advertised": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 5000
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 5000
+                      },
+                      {
+                        "type": "string",
+                        "const": "day"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "integer",
+                        "minimum": 30000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 30000,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "string",
+                        "const": "year"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "office",
+          "binding",
+          "source",
+          "posted",
+          "schedule",
+          "timing",
+          "newGrads",
+          "change",
+          "advertised"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "checkedAt",
+    "jobs"
+  ],
+  "additionalProperties": false
+}

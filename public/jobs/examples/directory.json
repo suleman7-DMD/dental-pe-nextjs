@@ -1,0 +1,36 @@
+{
+  "visible": [
+    {
+      "location_id": "office-example-a",
+      "practice_name": "Fictional Example Dental",
+      "address": "123 Example Ave, Ste 301",
+      "city": "Example",
+      "state": "IL",
+      "zip": "00000",
+      "phone": null,
+      "website": "https://clinic.example.org/",
+      "proof": {
+        "grade": "direct"
+      }
+    },
+    {
+      "location_id": "office-example-b",
+      "practice_name": "Fictional Neighbor Dental",
+      "address": "123 Example Ave, Ste 302",
+      "city": "Example",
+      "state": "IL",
+      "zip": "00000",
+      "phone": null,
+      "website": "https://clinic.example.org/",
+      "proof": {
+        "grade": "direct"
+      }
+    }
+  ],
+  "zips": [
+    {
+      "zip": "00000",
+      "city": "Example"
+    }
+  ]
+}
