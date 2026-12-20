@@ -1,7 +1,7 @@
 'use client'
 
 import {ArrowUpRight, Bookmark, CarFront, Check, ChevronRight, ExternalLink, MapPin, Phone, TriangleAlert} from 'lucide-react'
-import {minutesSpare, type Fit, type Preferences} from '@/lib/opportunities/recommend'
+import {minutesSpare, previewRules, type Fit, type Preferences} from '@/lib/opportunities/recommend'
 import type {Prospect} from '@/lib/opportunities/evidence'
 import type {RoadPair} from '@/lib/maps/commute'
 import {estimated, geoLabel, officeLink, shortDate} from '@/lib/directory/edition'
@@ -117,13 +117,14 @@ function followUp(f: Fit, prefs: Preferences) {
 }
 
 export function FitSummary({row}: {row:Prospect}) {
-  const {index,prefs,search,screens} = useFinder()
+  const {index,prefs,search,screens,preview} = useFinder()
+  const checks = preview && !prefs.rules.some(r=>r.id===preview.id) ? previewRules(prefs,preview.id) : prefs
   const fit = search.byId.get(row.id)
   if (!fit) return null
   const step = nextStep(fit,prefs)
   return <section className="dir-section of-fit">
     <h3>{prefs.goal === 'job' ? 'What to ask' : 'What to investigate'}</h3>
-    <p>{followUp(fit,prefs)}</p>
+    <p>{followUp(fit,checks)}</p>
     {fit.excluded && <p className="of-caution">{fit.excluded}</p>}
     {row.work && <p>{row.work.text}</p>}
     {step && !step.url.startsWith('tel:') && <a className="of-link" target="_blank" rel="noreferrer" href={step.url}>
@@ -136,7 +137,7 @@ export function FitSummary({row}: {row:Prospect}) {
         {pair && <small>Static model without traffic. Up to {pair[2]} m between a pin and its road.</small>}
       </div>
     })}
-    {prefs.rules.map(r => {
+    {checks.rules.map(r => {
       const match = row.facts.get(r.id)
       const excluded = row.facts.get('excluded_'+r.id)
       return <div className="of-fit-item" key={r.id}>

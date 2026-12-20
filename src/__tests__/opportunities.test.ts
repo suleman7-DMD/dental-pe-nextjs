@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import {existsSync, readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {createIndex, defaults, evaluate, recommend, alternatives, withRule, countMatches, fitsTime, minutesSpare, type Preferences} from '@/lib/opportunities/recommend'
+import {createIndex, defaults, evaluate, recommend, alternatives, withRule, countMatches, fitsTime, minutesSpare, previewRules, type Preferences} from '@/lib/opportunities/recommend'
 import {activeProfile, type Profile, type ProfileNote, type PlanIndex, type PlanStatement} from '@/lib/directory/profiles'
 import type {DirectorySnapshot, LiveOffice} from '@/lib/directory/live-directory'
 import {officeCsv} from '@/lib/directory/explore'
@@ -144,6 +144,21 @@ describe('office-level evidence for recommendations',()=>{
     expect(fitsTime(null,defaults)).toBe(false)
     expect(fitsTime([1900,1100,95],{...defaults,evening:60})).toBe(false)
     expect(fitsTime([1900,1100,95],{...defaults,morning:35})).toBe(true)
+  })
+  it('previews map evidence without changing the search or dropping a hard limit',()=>{
+    const idx=createIndex({visible:[
+      office('one',{notes:[note('team',['independent'])]}),
+      office('two',{notes:[note('team',['private'])]}),
+      office('other'),
+    ],zips})
+    expect(recommend(idx,previewRules(defaults,'independent')).matches.map(f=>f.row.id)).toEqual(['one','two'])
+    expect(defaults.rules).toEqual([])
+    const strict=must('independent')
+    expect(recommend(idx,previewRules(strict,'independent')).matches.map(f=>f.row.id)).toEqual(['one'])
+    const blocked=withRule(defaults,'independent',{mode:'avoid',leads:true})
+    expect(recommend(idx,previewRules(blocked,'independent')).matches).toHaveLength(0)
+    expect(recommend(idx,previewRules(strict,'private')).matches).toHaveLength(0)
+    expect(recommend(idx,defaults).matches).toHaveLength(3)
   })
   it('can skip contacted offices for job outreach without distorting the local market',()=>{
     const idx = createIndex({visible:[office('seen'),office('other')],zips})

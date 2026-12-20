@@ -39,10 +39,11 @@ export function ColorSheet({theme, choose, data}: {theme:Theme;choose:(t:Theme)=
       <div className="of-stat-list">{data.legend.map(k => <div key={k.label}><span><Swatch k={k}/>{k.label}</span><b>{number(k.count)}</b></div>)}</div>
       <p>One color per office, using the first applicable category above. Pins can overlap. {number(data.approx)} positions are estimates. {number(data.missing)} offices have no reliable pin.</p>
       <h3>Highlight one characteristic</h3>
-      <p>Changing colors leaves your recommendations in place.</p>
+      <p>Preview matching areas and offices for one item below. Your preferences stay the same until you choose to keep it.</p>
       <label className="of-input"><Search size={15}/><input type="search" placeholder="Practice type, payment or plan" value={query} onChange={e=>set(e.target.value)} aria-label="Find map color option"/></label>
       {options.map(o => <button key={o.id} className="of-result-line" onClick={() => select('fact_'+o.id as Theme)}>
-        {theme === 'fact_'+o.id ? <Check size={16}/> : <MapPin size={16}/>}{o.label}</button>)}
+        {theme === 'fact_'+o.id ? <Check size={16}/> : <MapPin size={16}/>}<span>{o.label}
+          <small>{number(index.counts.get(o.id)?.documented)} documented · {number(index.counts.get(o.id)?.lead)} leads</small></span></button>)}
       {!options.length && <p>No matching color option.</p>}
     </div>
   </Panel>

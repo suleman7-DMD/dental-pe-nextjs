@@ -4,7 +4,7 @@ import {useMemo, useState} from 'react'
 import {ArrowLeft, ArrowRight, Bookmark, BriefcaseBusiness, CarFront, ChevronRight, CircleHelp, Compass, MapPin, Plus, RotateCcw, Scale, Star, TriangleAlert} from 'lucide-react'
 import {income, number} from '@/lib/directory/markets'
 import {shortDate} from '@/lib/directory/edition'
-import {alternatives, defaults, type Fit, type Preferences, type Result, type Search} from '@/lib/opportunities/recommend'
+import {alternatives, defaults, withRule, type Fit, type Preferences, type Result, type Search} from '@/lib/opportunities/recommend'
 import {useFinder} from './context'
 import {ChipBar} from './preferences'
 import {OfficeRow} from './office'
@@ -140,7 +140,7 @@ export function ListOffices({rows, showCity=false, limit=15}: {rows:Fit[]; showC
 }
 
 function NoResults() {
-  const {prefs:p,index,apply,screens,search,show,selectArea} = useFinder()
+  const {prefs:p,index,apply,screens,search,show,selectArea,preview,endPreview} = useFinder()
   const times = screens[p.home]?.times
   const changes = useMemo(() => alternatives(index,p,times),[p,index,times])
   if (search.matches.length) return <div className="of-empty"><Compass/>
@@ -151,6 +151,12 @@ function NoResults() {
         <span><strong>{r.name} · {qty(r.matches.length)}</strong><small>{r.gap}</small></span><ChevronRight size={15}/></button>)}
     <button className="of-primary" onClick={() => show('list')}>Review the offices</button>
     <button className="of-link" onClick={() => apply({...p, goal:'job'})}>Rank by job leads instead</button>
+  </div>
+  if (preview) return <div className="of-empty"><Compass/>
+    <h2>No matching offices in this preview</h2>
+    <p>There may be no evidence for {preview.label} here, or your existing limits may rule these offices out.</p>
+    <button className="of-primary" onClick={endPreview}>Return to my search</button>
+    <button className="of-link" onClick={()=>show('colors')}>Highlight something else</button>
   </div>
   return <div className="of-empty"><Compass/>
     <h2>No offices meet this search</h2>
@@ -183,6 +189,7 @@ function OneArea({r}: {r:Result}) {
       <SaveArea zip={r.zip}/></div>
     <h1>{r.name}</h1>
     <p className="of-sub"><MapPin size={15}/>{r.market.city}, IL {r.zip} · {qty(r.market.offices)} listed</p>
+    <MapPreview/>
     <ChipBar/>
     <p className="of-why">{whyArea(r,prefs,search)}</p>
     {!!r.matches.length && <p className="of-watch">{caution(r,prefs)}</p>}
@@ -196,6 +203,19 @@ function OneArea({r}: {r:Result}) {
       {all ? 'Show preference matches only' : 'See all '+qty(expanded.length)+' here, including those outside your search'}</button>}
     <ListOffices key={r.zip} rows={all ? expanded : r.matches} showCity/>
   </>
+}
+
+function MapPreview() {
+  const {preview,prefs,index,apply,endPreview} = useFinder()
+  if (!preview) return null
+  const count = index.counts.get(preview.id)
+  const leads = !count?.documented && !!count?.lead
+  return <div className="of-preview">
+    <div><strong>Map preview · {preview.label}</strong><button onClick={endPreview}>End preview</button></div>
+    {!prefs.rules.some(r=>r.id===preview.id) && !!(count?.documented || count?.lead) &&
+      <button onClick={()=>apply(withRule(prefs,preview.id,{mode:'prefer',leads}))}>
+        <Plus size={14}/>{leads ? 'Prefer these leads' : 'Prefer documented matches'}</button>}
+  </div>
 }
 
 function CountSummary() {
@@ -218,7 +238,7 @@ function CountSummary() {
 }
 
 export function Results({zip}: {zip:string}) {
-  const {search:q,index,prefs:p,show,journal,book,date,open,selectArea,screens} = useFinder()
+  const {search:q,index,prefs:p,show,journal,book,date,open,selectArea,screens,preview} = useFinder()
   const [more, showMore] = useState(0)
   const r = q.byZip.get(zip)
   const active = p.home && !screens[p.home]?.times
@@ -234,8 +254,9 @@ export function Results({zip}: {zip:string}) {
       <button className="of-link of-compare-mobile" aria-label="Compare areas" onClick={()=>show('compare')}><Scale size={16}/><span>Compare</span></button>
       <button className="of-link" onClick={() => show('method')}><CircleHelp size={15}/>Why these?</button>
     </div>
-    {!p.home && !p.rules.length && <p className="of-intro">{job ? 'Job leads to check. Confirm openings directly.' :
+    {!preview && !p.home && !p.rules.length && <p className="of-intro">{job ? 'Job leads to check. Confirm openings directly.' :
       'Fewer listed offices per resident, checked across ZIP lines. Verify local competition before investing.'}</p>}
+    <MapPreview/>
     <ChipBar/>
     <CountSummary/>
     {!q.picks.length ? <NoResults/> : <>

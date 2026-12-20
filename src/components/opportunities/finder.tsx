@@ -9,7 +9,7 @@ import {useLiveDirectory} from '@/lib/hooks/use-live-directory'
 import {useShortlist, type Shortlist} from '@/lib/directory/shortlist'
 import {markets} from '@/lib/directory/markets'
 import type {DirectorySnapshot} from '@/lib/directory/live-directory'
-import {createIndex, recommend, type Preferences} from '@/lib/opportunities/recommend'
+import {createIndex, previewRules, recommend, type Preferences} from '@/lib/opportunities/recommend'
 import {defaultTheme, mapData, type Theme} from '@/lib/opportunities/colors'
 import {OfficeDetail} from '../directory/office-detail'
 import {About} from '../directory/live-summary'
@@ -95,9 +95,12 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
   const homes = prefs.home || editor === 'drive' ? prefs.homes : []
   const screens = useDrives(index, homes, prefs.avoidTolls)
   const times = screens[prefs.home]?.times
-  const search = useMemo(()=>recommend(index,prefs,times),[index,prefs,times])
+  const base = useMemo(()=>recommend(index,prefs,times),[index,prefs,times])
   const theme = (editor && draft ? undefined : choice) || defaultTheme(prefs)
-  const dots = useMemo(()=>mapData(theme,search,prefs), [theme,search,prefs])
+  const preview = theme.startsWith('fact_') ? index.byOption.get(theme.slice(5)) : undefined
+  const search = useMemo(()=>preview ? recommend(index,previewRules(prefs,preview.id),times) : base,
+    [index,prefs,times,preview,base])
+  const dots = useMemo(()=>mapData(theme,base,prefs), [theme,base,prefs])
   const current = office && data.visible.find(o=>o.location_id===office) || undefined
   const last = index.byId.get(resume)
   const savedCount = book.ids.size + value.areas.length + value.searches.length
@@ -202,7 +205,16 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
   },[show,wide,zip,selectArea])
   const date=data.edition?.asOf || ''
   const isJob=prefs.goal==='job'
-  return <FinderContext.Provider value={{index,search,prefs,journal,book,screens,date,selectArea,open,show,close,top,focus,
+  function chooseTheme(next?:Theme) {
+    color(next)
+    setHover('')
+    setResume('')
+    if (next?.startsWith('fact_') || preview) {
+      setTarget(prev=>({id:'',key:prev.key+1}))
+      top()
+    }
+  }
+  return <FinderContext.Provider value={{index,search,prefs,preview,endPreview:()=>chooseTheme(),journal,book,screens,date,selectArea,open,show,close,top,focus,
     setHover,hover,apply,saveArea,notify}}>
     <div className="directory-app finder finder-ready" data-wide={wide} data-edition={data.edition?.revision}>
       <header className="of-header"><Brand/>
@@ -248,7 +260,7 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
         {sheet==='menu' && <MenuSheet/>}
         {sheet==='list' && <OfficeSheet/>}
         {sheet==='compare' && <CompareSheet zip={zip}/>}
-        {sheet==='colors' && <ColorSheet theme={theme} data={dots} choose={color}/>}
+        {sheet==='colors' && <ColorSheet theme={theme} data={dots} choose={chooseTheme}/>}
         {sheet==='about' && <About data={data} close={close} review={()=>location.assign('/directory?tab=review')} refresh={retry} refreshing={refreshing}/>}
       </>
       {office && <OfficeDetail key={office} office={current} offices={data.visible} plans={data.plans || {}} market={area} book={book}

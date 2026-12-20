@@ -299,6 +299,16 @@ export function withRule(p: Preferences, id: string, patch: Partial<Rule> | null
   return {...p, rules}
 }
 
+// A map preview temporarily narrows the displayed offices, while the
+// underlying search still supplies all the dots (including unknowns).
+// Keep explicit requirements and exclusions in force during the preview.
+export function previewRules(p: Preferences, id: string) {
+  const existing = p.rules.find(r=>r.id===id)
+  if (existing?.mode==='require') return p
+  const focus:Rule = {id,mode:'require',leads:true}
+  return {...p, rules:[focus,...p.rules.filter(r=>r.id!==id || r.mode==='avoid')]}
+}
+
 export function alternatives(index: Index, p: Preferences, times?: Times) {
   const choices: {label: string; next: Preferences; amount: number}[] = []
   const add = (label: string, next: Preferences) => {

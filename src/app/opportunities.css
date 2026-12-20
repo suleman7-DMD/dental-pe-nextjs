@@ -65,6 +65,10 @@
 .of-returning button:first-child {min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:9px 0 9px 13px;text-align:left}
 .of-returning button:last-child {display:grid;place-items:center;min-width:36px;height:36px}
 .of-returning button:hover {text-decoration:underline}
+.of-preview {margin:10px 0 8px;padding:6px 12px;border:1px solid #c8d8ee;border-radius:12px;background:#f1f6ff;font-size:13px;color:#24466e}
+.of-preview>div {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.of-preview button {display:inline-flex;align-items:center;gap:5px;min-height:32px;flex:none;color:#174b82;font-size:12px;font-weight:600}
+.of-preview button:hover {text-decoration:underline}
 .of-intro,.of-sub {font-size:14px;line-height:1.55;color:var(--sub);margin-top:6px;text-wrap:pretty}
 .of-sub {display:flex;gap:5px;align-items:center}
 .of-recommendation {background:white;box-shadow:0 2px 5px #183d4106;border:1px solid #dbe4e2;border-radius:19px;margin-top:20px;padding:19px 21px 11px;scroll-margin:20px}
@@ -430,6 +434,8 @@
 }
 @media (max-width:400px) {
   .directory-app.finder {--gutter:13px;--g:13px}
+  .finder .of-feed .of-feed-heading h1 {font-size:clamp(22px,6.25vw,25px)}
+  .of-feed-heading {gap:6px}
   .of-header {gap:4px}
   .of-brand {font-size:17px;gap:5px}
   .of-header-actions {gap:2px}
@@ -471,7 +477,7 @@
   .of-apply .of-primary {font-size:12px;padding-inline:9px}
 }
 @media (max-width:800px) and (max-height:680px) {
-  .of-intro {display:none}
+  .of-intro {font-size:12px;margin-top:2px}
   .of-feed {padding-top:7px}
   .of-recommendation {margin-top:9px}
   .of-toolbar {padding-block:5px;gap:5px}

@@ -2,6 +2,7 @@
 
 import {createContext, useContext} from 'react'
 import type {Shortlist} from '@/lib/directory/shortlist'
+import type {Criterion} from '@/lib/opportunities/evidence'
 import type {Index, Preferences, Search} from '@/lib/opportunities/recommend'
 import type {Journal, Screens} from './hooks'
 
@@ -11,6 +12,8 @@ export interface FinderState {
   index: Index
   search: Search
   prefs: Preferences
+  preview?: Criterion
+  endPreview: () => void
   journal: Journal
   book: Shortlist
   screens: Screens
