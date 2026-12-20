@@ -1,0 +1,128 @@
+/* A compact morning brief beside the map. Keep the copy on a solid part of
+   the sky even on the smallest supported phone. */
+.finder .jc-brief,.finder .jc-head {--space:clamp(16px,1.6vw,24px);--night:#073e46;--dawn:linear-gradient(112deg,#083844,#075455 60%,#237972);border-radius:22px}
+.jc-brief {margin:0 0 26px;box-shadow:0 2px 4px #0a404509,0 10px 25px -10px #103b492b;background:white}
+.finder .jc-banner,.finder .jc-head {background:var(--dawn);isolation:isolate;position:relative;overflow:hidden;color:#fff}
+.finder .jc-banner {display:block;width:100%;text-align:left;padding:16px var(--space);border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.jc-lake {position:absolute;right:0;bottom:0;height:95%;width:auto;pointer-events:none;z-index:-1}
+.jc-banner-title,.jc-banner-note {width:fit-content;max-width:63%;display:flex;align-items:center}
+.jc-banner-title {font:700 clamp(21px,1.7vw,28px)/1.3 var(--font);letter-spacing:-.035em;gap:8px}
+.jc-banner-title svg {color:#aff6e5;stroke-width:2.5;flex:none}
+.jc-banner-note {margin-top:4px;font-size:13px;line-height:1.45;font-weight:500;color:#cdf3eb}
+.jc-banner:hover .jc-banner-title {text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.jc-spot {border:1px solid #d4e4df;border-top:0;padding:8px var(--space) 17px;border-radius:0 0 22px 22px;overflow-wrap:anywhere;touch-action:pan-y pinch-zoom}
+.jc-spot-top,.jc-spot-footer,.jc-locator,.jc-help,.jc-pager,.jc-pager button,.jc-progress,.jc-spot-trip,.jc-view {display:flex;align-items:center}
+.jc-spot-top,.jc-spot-footer {justify-content:space-between;gap:10px}
+.jc-locator {font-size:13px;font-weight:650;letter-spacing:-.01em;line-height:1.35;gap:5px;color:#006958}
+.jc-locator>svg {flex:none}
+.jc-locator>span {text-wrap:pretty}
+.jc-locator>span>span {color:#668484}
+.jc-help {min-height:37px;flex:none}
+.jc-progress {gap:5px;font-size:12px;font-weight:550;letter-spacing:-.01em;color:#4b656c;white-space:nowrap}
+.jc-progress[data-complete=true] {color:#006654}
+.jc-progress>svg {color:#b26a00}
+.jc-meter {display:grid;place-items:center;color:#048770}
+.jc-meter svg {grid-area:1/1}
+.jc-help:hover .jc-progress {text-decoration:underline;text-underline-offset:3px}
+.jc-explain {font-size:13px;color:#355d60;background:#f1f8f6;border-radius:10px;line-height:1.55;padding:10px 13px;margin-bottom:12px}
+.jc-spot-content {padding:2px 0 16px;line-height:1.45;color:var(--sub);font-size:14px}
+.jc-spot-name {display:block;text-align:left;font:700 clamp(22px,1.8vw,29px)/1.2 var(--font);letter-spacing:-.04em;color:var(--ink)}
+.jc-spot-name svg {display:inline;margin-left:7px;vertical-align:middle;color:var(--accent);stroke-width:2.5}
+.jc-spot-name:hover {color:var(--accent)}
+.jc-spot-role {margin-top:5px;letter-spacing:-.006em}
+.jc-spot-content p {margin-top:5px;color:#264953;font-weight:500;text-wrap:pretty}
+.jc-spot-content small {display:block;color:#644b29;margin-top:6px}
+.jc-spot-trip {margin-top:5px;gap:6px;font-size:12.5px}
+.jc-spot-footer {justify-content:flex-start}
+.finder .jc-spot-footer :is(.jc-view,.dir-bookmark) {min-height:42px;font-size:13.5px;gap:6px;border-radius:12px;padding-inline:17px;font-weight:600;line-height:1.2}
+.jc-spot-footer .dir-bookmark {border:1px solid #a6c8c1;background:#f6fbfa}
+.jc-spot-footer .dir-bookmark:hover {background:#eaf7f3;text-decoration:none}
+.jc-spot-footer .jc-view {background:var(--accent);color:white;box-shadow:0 2px 4px #26404213}
+.jc-spot-footer .jc-view:hover {background:var(--deep)}
+.jc-spot-footer .dir-bookmark[aria-pressed=true] {background:#ddf7ef;color:#04594e;border-color:#87c9b6}
+.jc-pager {margin-left:auto;gap:4px;color:var(--deep);white-space:nowrap;font-variant-numeric:tabular-nums}
+.jc-pager button {justify-content:center;min-width:39px;height:39px;border-radius:50%;background:#f2f7f6}
+.jc-pager button:hover {background:#dceee9}
+.jc-dots {display:flex;align-items:center;justify-content:center;min-width:30px;gap:3px}
+.jc-dots i {height:5px;width:5px;border-radius:4px;background:#b6c8c6}
+.jc-dots i[data-current=true] {width:9px;background:var(--accent)}
+.finder .jc-head {padding:17px var(--space) 10px;margin-bottom:16px;min-height:86px}
+.finder .jc-head h1 {color:#fff;letter-spacing:-.04em;font-size:clamp(23px,1.95vw,29px)}
+.finder .jc-head .jc-receipt {margin:2px 0 0}
+.finder .jc-head .jc-receipt summary {color:#dbfff7}
+.finder .jc-head .jc-receipt summary i {background:#70e9b6}
+.finder .jc-head .jc-receipt[data-warning=true] summary i {background:#ffd686}
+.finder .jc-head .jc-close {color:white;background:#0737459c;border:1px solid #c6f2eb88}
+.finder .jc-head .jc-close:hover {color:var(--deep);background:#f4fbf8}
+.finder .jc-head .jc-lake {height:89%}
+.finder .jc-head:has(.jc-receipt[open],.jc-warning,.jc-busy) .jc-lake {display:none}
+.finder .jc-head .jc-busy {color:#e3f7f4}
+.finder .jc-head .jc-warning {margin:6px 0 9px}
+.finder .jc-head .jc-receipt>div {margin:3px 0 10px}
+.finder .jc-head :is(button,summary):focus-visible,.finder .jc-banner:focus-visible {outline:3px solid #f9ce78;outline-offset:-3px}
+.finder .jc-head .jc-receipt>div a:focus-visible {outline-color:#006654}
+.finder .jc-brief+.of-feed-heading h1 {font-size:clamp(22px,1.75vw,29px)}
+.finder .jc-brief+.of-feed-heading+.of-role-link {margin-top:0;font-size:13px}
+@media (prefers-reduced-motion:no-preference) {
+  .jc-meter circle {transition:stroke-dashoffset .32s ease}
+  .jc-progress[data-complete=true]>svg,.jc-spot-footer .dir-bookmark[aria-pressed=true] svg {animation:jc-done .38s ease-out}
+  @keyframes jc-done {0% {transform:scale(.8) rotate(-12deg)} 55% {transform:scale(1.32) rotate(7deg)} 100% {transform:scale(1)}}
+  .jc-banner-title svg,.jc-view svg {transition:transform .18s ease-out}
+  .jc-banner:hover .jc-banner-title svg {transform:translateX(3px)}
+  .jc-view:hover svg {transform:translateX(2px)}
+}
+@media (max-width:800px) {
+  .finder .jc-brief,.finder .jc-head {--space:16px;border-radius:19px}
+  .jc-brief {margin-bottom:18px}
+  .finder .jc-banner {padding-block:13px}
+  .jc-banner-title,.jc-banner-note {max-width:67%}
+  .jc-banner-title {font-size:21px;gap:5px}
+  .jc-banner-note {font-size:12px;margin-top:3px}
+  .jc-lake,.finder .jc-head .jc-lake {max-width:45%;height:auto;max-height:94%}
+  .jc-spot {padding-block:5px 14px;border-radius:0 0 19px 19px}
+  .jc-locator {font-size:12.5px}
+  .jc-spot-content {font-size:13.5px;padding:1px 0 13px}
+  .jc-spot-name {font-size:22px}
+  .jc-spot-footer {gap:7px}
+  .finder .jc-spot-footer :is(.jc-view,.dir-bookmark) {padding-inline:14px;border-radius:11px}
+  .jc-pager {gap:1px}
+  .jc-pager button {min-width:38px;height:38px}
+  .finder .jc-head {padding-block:13px 5px;min-height:0;margin-bottom:12px}
+  .finder[data-hiring=true] .jc-head h1 {font-size:22px}
+  .finder .jc-head .jc-close {width:35px;height:35px}
+  .finder .jc-head .jc-lake {max-width:41%;right:12px}
+  .finder .jc-brief+.of-feed-heading+.of-role-link {font-size:12px}
+}
+@media (max-width:375px) {
+  .finder .jc-brief,.finder .jc-head {--space:12px}
+  .jc-banner-title {font-size:19px}
+  .jc-banner-note {font-size:11.5px}
+  .jc-lake {max-width:43%}
+  .jc-spot-top {gap:4px}
+  .jc-locator {font-size:12px;gap:4px}
+  .jc-progress {font-size:11.5px}
+  .jc-spot-content {font-size:13px}
+  .jc-spot-name {font-size:20px}
+  .finder .jc-spot-footer :is(.jc-view,.dir-bookmark) {font-size:13px;padding-inline:9px;gap:4px}
+  .jc-pager button {min-width:34px;height:36px}
+  .finder .jc-head .jc-lake {right:4px}
+  .finder[data-hiring=true] .jc-head h1 {font-size:20px}
+  .finder .jc-head .jc-receipt summary {font-size:12px}
+}
+@media (max-width:350px) {
+  .finder .jc-head .jc-lake {max-width:35%}
+  .jc-spot-footer .jc-view svg,.jc-locator>svg {display:none}
+  .jc-spot-footer {gap:5px}
+  .jc-progress {gap:3px}
+  .jc-spot-role {font-size:12px}
+  .finder .jc-brief+.of-feed-heading h1 {font-size:19px}
+}
+@media (max-width:800px) and (max-height:680px) {
+  .finder:has(.jc-brief):not([data-wide=true]) .of-map {height:132px}
+  .finder:has(.jc-brief) .of-feed {padding-top:9px}
+  .jc-spot {padding-block:3px 10px}
+  .jc-spot-content {padding-block:0 10px}
+  .jc-spot-content p,.jc-spot-role {margin-top:3px}
+  .finder .jc-banner {padding-block:9px}
+  .finder .jc-spot-footer :is(.jc-view,.dir-bookmark) {min-height:40px}
+}

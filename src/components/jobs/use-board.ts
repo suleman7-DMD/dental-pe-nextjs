@@ -3,11 +3,12 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import type {Preferences,Search} from '@/lib/opportunities/recommend'
 import type {Shortlist} from '@/lib/directory/shortlist'
-import {defaultSettings,jobResults,localKey,readSettings,type Settings} from '@/lib/jobs/board'
+import {calendar,defaultSettings,jobResults,localKey,readSettings,type Settings} from '@/lib/jobs/board'
+import {dailyPicks} from '@/lib/jobs/brief'
 import {useJobs} from './feed'
 
 export function useBoard(search:Search,prefs:Preferences,book:Shortlist,zip:string) {
-  const {pairs,events,now,stale}=useJobs()
+  const {pairs,events,now,stale,ready,error,receipt}=useJobs()
   const [settings,set]=useState(defaultSettings)
   const [failed,fail]=useState(false)
   const current=useRef(settings)
@@ -35,6 +36,11 @@ export function useBoard(search:Search,prefs:Preferences,book:Shortlist,zip:stri
     [pairs,events,search,prefs,settings,ids,stages,now,stale,zip])
   const count=settings.flags.length+Number(settings.minimum>0)+Number(settings.radius>0)+Number(settings.practice!=='all')
   const clear=()=>change({...defaultSettings,period:settings.period,weights:settings.weights})
-  return {settings,results,change,failed,count,clear}
+  const today=calendar(now)
+  const picks=useMemo(()=>dailyPicks(results,settings,now),[results,settings,now])
+  const [card,choose]=useState('')
+  const position=Math.max(0,picks.findIndex(p=>p.match.ad.id===card))
+  const featured=ready && receipt && !error && !stale && !receipt.health.problem?picks[position]?.match:undefined
+  return {settings,results,change,failed,count,clear,today,picks,position,choose,featured}
 }
 export type Board=ReturnType<typeof useBoard>

@@ -98,10 +98,10 @@ export function useOfficeJobs(id?:string) {
   const history=useMemo(()=>events.filter(e=>e.office===id),[events,id])
   return {pairs,current,history,ready,error,stale}
 }
-export function JobBadge({id}:{id:string}) {
+export function JobBadge({id,job}:{id:string;job?:string}) {
   const {pairs,current}=useOfficeJobs(id)
   if(!pairs.length) return null
-  const active=current.map(p=>p.listing.ad)
+  const active=current.map(p=>p.listing.ad).filter(a=>!job || a.id===job)
   const grade=active.some(a=>a.timing==='class2027')?'class':active.some(a=>a.newGrads==='yes')?'grads':'other'
   const confirmed=active.some(a=>a.status==='confirmed_open')
   const text=!active.length?(pairs.some(p=>liveStatus(p.listing.ad.status))?'Last known ad':'Hiring history'):

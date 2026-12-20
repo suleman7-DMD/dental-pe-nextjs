@@ -6,6 +6,8 @@ import {areaColor, type MapData} from '@/lib/opportunities/colors'
 import type {Search} from '@/lib/opportunities/recommend'
 import {containsPoint, type Area} from '@/lib/maps/catchment'
 import {placeTag, type Box} from '@/lib/opportunities/map-layers'
+import type {Match} from '@/lib/jobs/board'
+import {useFinder} from './context'
 
 interface Props {
   data:MapData
@@ -16,13 +18,15 @@ interface Props {
   offline:boolean
   active:string
   home:string
+  featured?:Match
 }
 type Shapes = GeoJSON.FeatureCollection<Area,{zip:string}>
 
 // First paint while the street style loads, plus a usable local renderer for
 // browsers without WebGL. No external tile dependency for the recommendations.
-export function RegionalPreview({data, search, supply, select, click, offline,active,home}:Props) {
+export function RegionalPreview({data, search, supply, select, click, offline,active,home,featured}:Props) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const {open}=useFinder()
   const [shapes,setShapes] = useState<Shapes>()
   useEffect(() => {
     const controller = new AbortController()
@@ -51,6 +55,7 @@ export function RegionalPreview({data, search, supply, select, click, offline,ac
       const compact=h<310
       const focal=compact && !detail ? search.picks.flatMap(r=>center(r.zip) ? [center(r.zip)!] : []) : []
       if (focal.length && base) focal.push(base)
+      if (focal.length && featured?.fit.row.point) focal.push(featured.fit.row.point)
       // Use the same three centers, padding and maximum zoom as the
       // interactive phone map so the first paint already explains the list.
       if (focal.length) {
@@ -92,32 +97,39 @@ export function RegionalPreview({data, search, supply, select, click, offline,ac
       const used:Box[]=[{left:w-50,top:0,width:50,height:46}]
       const control=el.closest('.of-map')?.querySelector<HTMLElement>('.jc-map-action')
       if(control?.offsetWidth) used.push({left:control.offsetLeft,top:0,width:control.offsetWidth+8,height:control.offsetTop+control.offsetHeight+6})
-      const labels:{zip:string;b:Box}[] = []
+      const labels:{zip:string;b:Box;spot?:boolean}[] = []
       if (base) {
         const {x,y}=xy(base)
         g.beginPath();g.arc(x,y,6,0,2*Math.PI);g.fillStyle='#604797';g.fill()
         g.strokeStyle='white';g.lineWidth=2;g.stroke()
         used.push({left:x-5,top:y-5,width:10,height:10})
       }
-      for (const [i,r] of (detail?[detail]:search.picks.length?search.picks:search.unranked).entries()) {
-        const anchor=center(r.zip)
+      const areas=detail?[detail]:search.picks.length?search.picks:search.unranked
+      const tags=areas.map((r,i)=>({anchor:center(r.zip),zip:r.zip,spot:false,
+        label:(detail || !search.picks.length?'':i+1+'  ')+r.name.split(' / ')[0]}))
+      if(featured?.fit.row.point) tags.unshift({anchor:featured.fit.row.point,zip:featured.fit.row.zip,
+        label:featured.office.city || featured.fit.row.zip,spot:true})
+      for (const {anchor,label,zip,spot} of tags) {
         if (!anchor) continue
         const point=xy(anchor)
         g.font='bold 12px system-ui'
-        const label=(detail || !search.picks.length?'':i+1+'  ')+r.name.split(' / ')[0]
         const width=g.measureText(label).width+18
         const b=placeTag(point,{width,height:29},{left:8,top:compact?6:14,width:w-16,height:h-(compact?18:40)},used,compact)
         if (!b) continue
+        used.push(b)
         g.beginPath();g.moveTo(point.x,point.y);g.lineTo(b.left+width/2,b.top+b.height/2)
         g.strokeStyle='#065b53';g.lineWidth=2;g.stroke()
         g.beginPath();g.roundRect(b.left,b.top,width,b.height,14)
-        g.fillStyle='#065b53';g.fill();g.fillStyle='white';g.fillText(label,b.left+9,b.top+19)
-        labels.push({zip:r.zip,b})
+        g.fillStyle=spot?'#ffdc8b':'#065b53';g.fill()
+        if(spot) g.stroke()
+        g.fillStyle=spot?'#143b42':'white';g.fillText(label,b.left+9,b.top+19)
+        labels.push({zip,b,spot})
       }
       action=(event:MouseEvent)=>{
         const box=el.getBoundingClientRect()
         const x=event.clientX-box.left,y=event.clientY-box.top
         const a=labels.find(({b})=>x>=b.left && x<b.left+b.width && y>=b.top && y<b.top+b.height)
+        if (a?.spot && featured) {open(featured.ad.office,featured.ad.id);return}
         if (a) {select(a.zip);return}
         const hits=pins.filter(pin => Math.hypot(pin.x-x,pin.y-y)<5)
         if (hits.length) {click(hits.reverse().map(pin=>pin.p.id));return}
@@ -131,7 +143,7 @@ export function RegionalPreview({data, search, supply, select, click, offline,ac
     el.addEventListener('click',pick)
     render()
     return () => {observer.disconnect();el.removeEventListener('click',pick)}
-  },[data,shapes,supply,search,select,click,active,home])
+  },[data,shapes,supply,search,select,click,active,home,featured,open])
   return <><canvas ref={ref} className="of-regional" aria-label="Regional office map"/>
     {offline && <p className="of-reduced">Local ZIP map · Census Bureau</p>}</>
 }

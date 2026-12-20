@@ -1,7 +1,5 @@
 'use client'
 
-import Link from 'next/link'
-
 import {Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useSearchParams} from 'next/navigation'
 import {Bookmark, BriefcaseBusiness, Check, KeyRound, Menu, RotateCw, Search, X} from 'lucide-react'
@@ -9,13 +7,15 @@ import {useLiveDirectory} from '@/lib/hooks/use-live-directory'
 import {useShortlist, type Shortlist} from '@/lib/directory/shortlist'
 import {markets} from '@/lib/directory/markets'
 import type {DirectorySnapshot} from '@/lib/directory/live-directory'
-import {createIndex, previewRules, recommend, type Preferences} from '@/lib/opportunities/recommend'
+import {createIndex, previewRules, recommend, withAds, type Preferences} from '@/lib/opportunities/recommend'
 import {defaultTheme, mapData, type Theme} from '@/lib/opportunities/colors'
 import {OfficeDetail} from '../directory/office-detail'
+import {Brand} from '../directory/brand'
 import {About} from '../directory/live-summary'
 import {FinderContext, type Editor, type Sheet} from './context'
 import {JobsProvider} from '../jobs/feed'
 import {useBoard} from '../jobs/use-board'
+import {markSeen} from '@/lib/jobs/brief'
 import {Dashboard} from '../jobs/dashboard'
 import {JobFilters} from '../jobs/filters'
 import {jobMap} from '@/lib/jobs/map'
@@ -27,17 +27,6 @@ import {Results} from './results'
 import {RegionMap} from './region-map'
 import {ColorSheet} from './map-keys'
 import {CompareSheet, MethodSheet, MenuSheet, OfficeSheet, PinSheet, RoleSheet, SavedSheet, SearchSheet} from './sheets'
-
-function Brand() {
-  return <Link href="/" className="of-brand" aria-label="Chicagoland Dental home">
-    <svg aria-hidden="true" width="35" height="40" viewBox="0 0 36 42" fill="none">
-      <path fill="currentColor" d="M18 0C8 0 .75 7.6.75 17.2c0 9.1 10.19 19.27 15.61 23.45 1 .76 2.27.76 3.28 0 5.42-4.18 15.61-14.35 15.61-23.45C35.25 7.6 28 0 18 0Z"/>
-      <path fill="white" d="M8.5 13.8C8.5 9.9 11 8 13.9 8c1.6 0 3 1 4.1 1s2.5-1 4.1-1c2.9 0 5.4 1.9 5.4 5.8 0 2.6-1.6 4.7-2.4 7.7-.9 3.4-1.5 6.4-3.3 6.4-2.3 0-1.4-8.4-3.8-8.4s-1.5 8.4-3.8 8.4c-1.8 0-2.4-3-3.3-6.4-.8-3-2.4-5.1-2.4-7.7Z"/>
-      <path stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" d="M11.7 14.3c.1-1.8 1-2.8 2.5-3"/>
-    </svg>
-    <span>Chicagoland <b>Dental</b></span>
-  </Link>
-}
 
 function Waiting({error,retry}: {error?:boolean;retry?:()=>void}) {
   return <div className="directory-app finder">
@@ -73,7 +62,7 @@ interface Props {
   stale:boolean
   refreshing:boolean
 }
-function Ready({data,book,journal,retry,stale,refreshing}:Props) {
+function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const params = useSearchParams()
   const wide = params.get('map') === '1'
   const office = params.get('office') || ''
@@ -99,17 +88,32 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
   const prefs=useMemo(()=>hiring && configured.goal!=='job'?{...configured,goal:'job' as const}:configured,[configured,hiring])
   const directory = useMemo(()=>createIndex({visible:data.visible,zips:data.zips,plans:data.plans},prefs.nearby),
     [data.visible,data.zips,data.plans,prefs.nearby])
-  const index = useMemo(()=>({...directory,handled:new Set(Object.keys(book.stages)
-    .filter(id=>directory.byId.has(id) && book.stages[id]!=='interested'))}),[directory,book.stages])
+  const index = useMemo(()=>({...directory,handled:new Set(Object.keys(sourceBook.stages)
+    .filter(id=>directory.byId.has(id) && sourceBook.stages[id]!=='interested'))}),[directory,sourceBook.stages])
   const homes = prefs.home || editor === 'drive' ? prefs.homes : []
   const screens = useDrives(index, homes, prefs.avoidTolls)
   const times = screens[prefs.home]?.times
   const base = useMemo(()=>recommend(index,prefs,times),[index,prefs,times])
   const theme = hiring?'hiring':(editor && draft ? undefined : choice) || defaultTheme(prefs)
   const preview = theme.startsWith('fact_') ? index.byOption.get(theme.slice(5)) : undefined
-  const search = useMemo(()=>preview ? recommend(index,previewRules(prefs,preview.id),times) : base,
-    [index,prefs,times,preview,base])
-  const board=useBoard(base,prefs,book,hiring?zip:'')
+  const board=useBoard(base,prefs,sourceBook,hiring?zip:'')
+  const useAds=!!board.featured && !hiring
+  const search = useMemo(()=>{
+    if(preview) return recommend(index,previewRules(prefs,preview.id),times)
+    if(!useAds) return base
+    const ranks=new Map([...board.results.offices.keys()].map((id,i)=>[id,i]))
+    return withAds(base,prefs,ranks)
+  },[index,prefs,times,preview,base,useAds,board.results.offices])
+  const {picks,today}=board
+  const noteReview=useCallback((job?:string)=>{
+    if(!job || !picks.some(p=>p.match.ad.id===job)) return
+    const review=markSeen(value.review,today,job)
+    if(review!==value.review) store({review})
+  },[picks,today,value.review,store])
+  const book={...sourceBook,toggle:(id:string,job?:string)=>{
+    if(job && !sourceBook.jobs[id]?.ids.includes(job)) noteReview(job)
+    sourceBook.toggle(id,job)
+  }}
   const dots = useMemo(()=>hiring?jobMap(base,board.results,board.settings):mapData(theme,base,prefs),
     [theme,base,prefs,hiring,board.results,board.settings])
   const current = office && data.visible.find(o=>o.location_id===office) || undefined
@@ -138,14 +142,15 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
   const open=useCallback((id:string,job?:string)=>{
     announce('')
     setRole(job?{office:id,job}:undefined)
+    noteReview(job)
     setResume('')
-    store({recent:id})
+    store({recent:id,recentJob:job})
     const url = new URL(location.href)
     if (url.searchParams.get('office')) {
       url.searchParams.set('office',id)
       history.replaceState({finderLayer:history.state?.finderLayer},'',url)
     } else navigate({office:id},'office')
-  },[store])
+  },[store,noteReview])
   const focus=useCallback((id:string,job?:string)=>{
     if (!index.byId.has(id) && data.visible.some(o=>o.location_id===id)) store({prefs:{...saved,nearby:true}})
     setTarget(prev=>({key:prev.key+1,id,job}))
@@ -267,7 +272,7 @@ function Ready({data,book,journal,retry,stale,refreshing}:Props) {
       <main className="of-layout" ref={layout} onScroll={e=>{if (window.innerWidth<=800) remember(e.currentTarget.scrollTop)}}>
         <section ref={feed} aria-label="Recommendations" className="of-feed" onScroll={e=>{if (window.innerWidth>800) remember(e.currentTarget.scrollTop)}}>
           {last && !zip && !hiring && <div className="of-returning">
-            <button onClick={()=>open(last.id)}>Resume · <strong>{last.name}</strong></button>
+            <button onClick={()=>open(last.id,value.recentJob)}>Resume · <strong>{last.name}</strong></button>
             <button onClick={()=>setResume('')} aria-label="Dismiss last visit"><X size={15}/></button>
           </div>}
           {hiring?<Dashboard zip={zip}/>:<Results zip={zip}/>}

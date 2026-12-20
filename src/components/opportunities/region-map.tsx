@@ -31,7 +31,10 @@ interface Props {
   clearFocus:()=>void
   selection:string
 }
-interface Tag {label:string; zip:string; point:[number,number]; rank?:number; home?:boolean}
+interface Tag {
+  label:string; zip:string; point:[number,number]; rank?:number; home?:boolean
+  featured?:{office:string;job:string;name:string}; offices?:number
+}
 interface Hover {id:string; value?:string; x:number; y:number}
 function transition() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420
@@ -64,6 +67,8 @@ function fit(map:MapLibre, zip:string, focus:string, animated:boolean, ctx:Retur
     !region && search.matches.length && (home || prefs.rules.length || prefs.setting !== 'all' || prefs.minIncome || prefs.maxIncome)
       ? search.matches.flatMap(({row})=>row.point?[row.point]:[]) : index.rows.flatMap(row => row.point ? [row.point] : [])
   if (home && !area) xy.push(home)
+  const featured=board.featured?.fit.row.point
+  if (!area && !region && small && !hiring && !ctx.preview && prefs.goal==='job' && featured) xy.push(featured)
   if (hiring && !region && !area && board.settings.radius) {
     const ring=circleShape(board.settings.centerZip||prefs.home,board.settings.radius).features[0]
     if(ring) xy.push(...ring.geometry.coordinates[0])
@@ -100,19 +105,20 @@ function Tags({map, tags, pick, active, highlighted,adPins}: {map:MapLibre; tags
         if(p.x>=0 && p.x<w && p.y>=0 && p.y<h) boxes.push({left:p.x-9,top:p.y-9,width:18,height:18})
       }
       const order = tags.map((tag,i)=>({tag,i}))
-      if (small) order.sort((a,b)=>Number(!!a.tag.home)-Number(!!b.tag.home) ||
+      if (small) order.sort((a,b)=>Number(!!b.tag.featured)-Number(!!a.tag.featured) || Number(!!a.tag.home)-Number(!!b.tag.home) ||
         Math.abs(anchors[b.i].y-h/2)-Math.abs(anchors[a.i].y-h/2))
       order.forEach(({tag,i}) => {
         const marker=node.children[i] as HTMLElement
         const button=marker.querySelector('button')!
         const line=marker.querySelector('i')!
         const p=anchors[i]
-        if (p.x<0 || p.y<0 || p.x>w || p.y>h || (!tag.home && map.getZoom()>11.3)) {
-          marker.style.visibility='hidden';return
+        if (p.x<0 || p.y<0 || p.x>w || p.y>h || (small && tag.offices) || (!tag.home && map.getZoom()>11.3)) {
+          marker.style.visibility='hidden';marker.style.display='none';return
         }
+        marker.style.display=''
         const size={width:button.offsetWidth,height:button.offsetHeight}
-        const b=placeTag(p,size,bounds,[...boxes,...obstacles],small) || placeTag(p,size,bounds,[...boxes],small)
-        if (!b) {marker.style.visibility='hidden';return}
+        const b=placeTag(p,size,bounds,[...boxes,...obstacles],small) || (!tag.offices && placeTag(p,size,bounds,[...boxes],small))
+        if (!b) {marker.style.visibility='hidden';marker.style.display='none';return}
         boxes.push(b)
         const dx=b.left+b.width/2-p.x,dy=b.top+b.height/2-p.y
         marker.style.visibility='visible'
@@ -130,10 +136,13 @@ function Tags({map, tags, pick, active, highlighted,adPins}: {map:MapLibre; tags
     return () => {map.off('move',update);resize.disconnect()}
   },[map,tags,adPins])
   return <div ref={root} className="of-tags">
-    {tags.map(t => <div key={(t.home?'home':'area')+t.zip} className="of-tag" data-home={t.home}
+    {tags.map(t => <div key={t.featured?.job || (t.home?'home':'area')+t.zip} className="of-tag" data-home={t.home}
+      data-pick={!!t.featured} data-offices={t.offices}
       data-active={t.home || active === t.zip || highlighted === t.zip || (!highlighted && !active && t.rank === 1)}>
-      <i/><button onClick={() => pick(t)} aria-label={t.home ? 'Edit home '+t.zip : 'Explore '+t.label+' '+t.zip}>
-        {t.home ? <Home size={15}/> : t.rank && <b>{t.rank}</b>}{t.label}
+      <i/><button onClick={() => pick(t)} aria-label={t.featured?'Featured ad at '+t.featured.name:t.home ? 'Edit home '+t.zip :
+        'Explore '+t.label+' '+t.zip+(t.offices?', '+t.offices+' offices with ads':'')}>
+        {t.home ? <Home size={15}/> : t.featured?<BriefcaseBusiness size={15}/>:t.rank && <b>{t.rank}</b>}{t.label}
+        {!!t.offices && <small>{t.offices} offices</small>}
       </button>
     </div>)}
   </div>
@@ -146,6 +155,7 @@ export function RegionMap(props: Props) {
   const search=useMemo(()=>hiring?jobGeography(base,board.results):base,[base,hiring,board.results])
   const radius=hiring?board.settings.radius:0
   const origin=hiring?board.settings.centerZip || prefs.home:prefs.home
+  const featured=!hiring && !zip && !ctx.preview && prefs.goal==='job' && !focusId ? board.featured:undefined
   const [map,setMap]=useState<MapLibre>()
   const [paintedTheme,painted]=useState<Theme>()
   const [failed,fail]=useState(false)
@@ -166,8 +176,21 @@ export function RegionMap(props: Props) {
     })
     const home=center(prefs.home)
     if (home) a.unshift({label:prefs.home,zip:prefs.home,point:home,home:true})
+    if(featured?.fit.row.point) {
+      const {ad,office,fit}=featured
+      a.unshift({label:office.city || fit.row.zip,zip:fit.row.zip,point:featured.fit.row.point,
+        featured:{office:ad.office,job:ad.id,name:fit.row.name}})
+    }
+    if(hiring && !zip && !focusId) {
+      const groups=search.results.filter(r=>r.matches.length>=2)
+        .sort((a,b)=>b.matches.length-a.matches.length || a.name.localeCompare(b.name))
+      for(const r of groups.slice(0,4)) {
+        const point=center(r.zip)
+        if(point) a.push({point,label:r.name.split(' / ')[0],zip:r.zip,offices:r.matches.length})
+      }
+    }
     return a
-  },[search,prefs.home,zip])
+  },[search,prefs.home,zip,featured,hiring,focusId])
   useEffect(()=>{latest.current={props,ctx}})
   useEffect(()=>{
     const el=host.current
@@ -262,6 +285,12 @@ export function RegionMap(props: Props) {
     return ()=>{cancelled=true;clearTimeout(timeout);observer?.disconnect();instance?.remove()}
   },[])
   const frame = (hiring?'jobs-'+[...board.results.offices.keys()].sort().join(',')+radius+origin:search.picks.map(r=>r.zip).join(',')) + ':' + prefs.home + ':' + (theme==='supply')
+  const compactPick=featured?.ad.id
+  useEffect(()=>{
+    if(map && compactPick && !wide && map.getContainer().clientHeight<310) {
+      fit(map,'','',false,latest.current.ctx,false)
+    }
+  },[map,compactPick,wide])
   useEffect(()=>{
     if (!map) return
     configureGestures(map,wide)
@@ -292,7 +321,11 @@ export function RegionMap(props: Props) {
     map.setFilter(L.focus,['==',['get','id'],selection || hover || focusId || ''])
     map.setFilter(L.selected,['in',['get','zip'],['literal',index.byZip.has(hover)?[hover]:zip?[zip]:search.picks.map(r=>r.zip)]])
   },[map,hover,selection,focusId,zip,search,index])
-  const pick=useCallback((t:Tag)=>{if(t.home)show('drive');else selectArea(t.zip)},[show,selectArea])
+  const pick=useCallback((t:Tag)=>{
+    if(t.featured) latest.current.ctx.open(t.featured.office,t.featured.job)
+    else if(t.home) show('drive')
+    else selectArea(t.zip)
+  },[show,selectArea])
   const info=hoverInfo && hover===hoverInfo.id && !selection ? hoverInfo : null
   const office=info && search.byId.get(info.id)
   const area=info && search.byZip.get(info.id)
@@ -304,7 +337,7 @@ export function RegionMap(props: Props) {
   }
   return <section className="of-map" aria-label="Opportunity map" data-loaded={!!map} data-mapped-count={data.dots.features.length} data-theme={theme}>
     <div ref={host} className="of-map-host"/>
-    {(!map || paintedTheme!==theme) && <RegionalPreview active={zip} home={prefs.home} offline={failed} supply={theme==='supply'} data={data} search={search} click={click} select={selectArea}/>}
+    {(!map || paintedTheme!==theme) && <RegionalPreview active={zip} home={prefs.home} offline={failed} supply={theme==='supply'} data={data} search={search} click={click} select={selectArea} featured={featured}/>}
     {map && paintedTheme===theme && <Tags map={map} tags={tags} adPins={adPins} pick={pick} active={zip} highlighted={index.byZip.has(hover)?hover:''}/>}
     {map && reduced && <span className="of-reduced">Street detail limited</span>}
     {theme==='supply' && zip && search.byZip.get(zip)?.radius && <span className="of-radius">4-mile circle</span>}
@@ -322,6 +355,7 @@ export function RegionMap(props: Props) {
     {prefs.goal==='job' && <button className="jc-map-action" aria-label={hiring?'Refine hiring map':'Hiring Now'}
       onClick={()=>hiring?show('job-filters'):jobView(true)}>
       {hiring?<SlidersHorizontal size={15}/>:<BriefcaseBusiness size={15}/>} Hiring Now{hiring && ' · '+board.results.offices.size}
+      {!hiring && !!board.results.offices.size && <b>{board.results.offices.size}</b>}
     </button>}
     <Legend theme={theme} data={data}/>
     {lead && <div className="jc-map-lead">

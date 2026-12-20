@@ -15,6 +15,7 @@ import {driveLabel} from '../opportunities/office'
 import {ChangeLines,EvidenceLink,JobSignals,PayLines,ReceiptNote,shortDay} from './evidence'
 import {useJobs} from './feed'
 import {FlagChoice} from './filters'
+import {Lakefront} from './brief'
 
 const ads=(n:number)=>n===1?'1 ad':n+' ads'
 const qty=(n:number)=>n===1?'1 change':n+' changes'
@@ -216,6 +217,7 @@ export function Dashboard({zip}:{zip:string}) {
   const pending=!!prefs.home&&!screen?.times
   return <div className="jc-dashboard">
     <div className="jc-head">
+      <Lakefront/>
       <div><h1>Daily Job Checks</h1><ReceiptNote/></div>
       <button className="jc-close" aria-label="Back to area recommendations" onClick={()=>jobView(false)}><X size={20}/></button>
     </div>

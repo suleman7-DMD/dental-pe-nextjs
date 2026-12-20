@@ -1,6 +1,7 @@
 import { center } from './geography'
 import { defaults, settings, type Preferences, type Rule } from './recommend'
 import { paymentTypes, practiceTypes } from './evidence'
+import { readLookedAt, type LookedAt } from '../jobs/brief'
 
 export const KEY = 'chi-opportunity-finder-v1'
 export interface SavedSearch {name: string; preferences: Preferences}
@@ -9,7 +10,9 @@ export interface Personal {
   areas: string[]
   searches: SavedSearch[]
   recent: string
+  recentJob?: string
   lastArea: string
+  review?: LookedAt
 }
 export const initial: Personal = {prefs:defaults, areas:[], searches:[], recent:'', lastArea:''}
 const keys = new Set<string>([...paymentTypes, ...practiceTypes].map(row => row[0]))
@@ -46,7 +49,8 @@ export function readPersonal(serialized: string | null): Personal {
   const searches = Array.isArray(value.searches) ? value.searches.flatMap((s: SavedSearch) =>
     s?.name && typeof s.name === 'string' && s.preferences
       ? [{name:s.name.slice(0, 80), preferences:readPreferences(s.preferences)}] : []) : []
-  return {prefs:readPreferences(value.prefs), areas:zips(value.areas), searches,
+  return {prefs:readPreferences(value.prefs), areas:zips(value.areas), searches,review:readLookedAt(value.review),
     recent:typeof value.recent === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value.recent) ? value.recent : '',
+    recentJob:typeof value.recentJob==='string' && /^job-[a-f0-9]{24}$/.test(value.recentJob)?value.recentJob:undefined,
     lastArea:zips([value.lastArea])[0] || ''}
 }

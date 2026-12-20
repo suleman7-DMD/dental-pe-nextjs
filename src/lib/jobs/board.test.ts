@@ -9,6 +9,7 @@ import {center} from '../opportunities/geography'
 import type {Ad,Listing,Pair} from './public'
 import {prospects} from '../opportunities/evidence'
 import {facts} from './facts'
+import {dailyPicks,markSeen,readLookedAt} from './brief'
 
 const now=Date.parse(iso(1))
 function pair(i:number,ad:Partial<Ad>={},office='test-'+i):Pair {
@@ -30,6 +31,40 @@ function setup(rows:Pair[],options:Partial<Settings>={},stale=false) {
   const result=jobResults(rows,[],search,prefs,settings,{ids:new Set(),stages:{}},now,stale)
   return {result,map:jobMap(search,result,settings)}
 }
+describe('daily office picks',()=>{
+  it('uses only fresh matches and chooses distinct locations with different towns first',()=>{
+    const rows=[pair(1),pair(2,{},'test-1'),pair(3),pair(4),pair(5),pair(6,{status:'inaccessible'})]
+    for(const [i,p] of rows.entries()) {
+      p.office.city=i<3?'Naperville':i===3?'Aurora':'Chicago'
+      p.office.practice_name='Test office '+i
+    }
+    const picks=dailyPicks(setup(rows).result,defaultSettings,now)
+    expect(picks.map(p=>p.match.office.city)).toEqual(['Naperville','Aurora','Chicago'])
+    expect(dailyPicks(setup(rows,{},true).result,defaultSettings,now)).toEqual([])
+    const one=dailyPicks(setup(rows.slice(0,2)).result,defaultSettings,now)
+    expect(one).toHaveLength(1)
+    expect(dailyPicks(setup([rows[5]]).result,defaultSettings,now)).toHaveLength(0)
+  })
+  it('leads with a new posting on the day of discovery but respects an explicit sort',()=>{
+    const {result}=setup([pair(1),pair(2),pair(3)])
+    const match=result.ranked[2]
+    const event={job:match.ad.id,office:match.ad.office,binding:match.ad.binding,kind:'posted' as const,
+      sources:[],changes:[],improved:false,at:iso(1),run:'test'}
+    result.updates.push({match,event})
+    expect(dailyPicks(result,defaultSettings,now)[0].match).toBe(match)
+    expect(dailyPicks(result,{...defaultSettings,sort:'commute'},now)[0].match).toBe(result.ranked[0])
+    expect(dailyPicks(result,defaultSettings,Date.parse(iso(2)))[0].match).toBe(result.ranked[0])
+  })
+  it('keeps progress local, strips foreign data, counts once and resets by calendar day',()=>{
+    const day='2026-12-20',first=pair(1).listing.ad.id,second=pair(2).listing.ad.id
+    expect(readLookedAt({day,ids:[first,'private-ref',first,'']})).toEqual({day,ids:[first]})
+    const seen=markSeen(undefined,day,first)
+    expect(markSeen(seen,day,first)).toBe(seen)
+    expect(markSeen(seen,day,second)?.ids).toEqual([first,second])
+    expect(markSeen(seen,'2026-12-21',second)?.ids).toEqual([second])
+    expect(readLookedAt(null)).toBeUndefined()
+  })
+})
 describe('one evidence model for list, locations and map',()=>{
   it('requires terms on the same ad, even at a shared office',()=>{
     const rows=[pair(1,{newGrads:'yes',schedule:'part'},'shared'),pair(2,{schedule:'full',timing:'class2027'},'shared')]

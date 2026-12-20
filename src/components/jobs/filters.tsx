@@ -1,5 +1,6 @@
 'use client'
 
+import {useId} from 'react'
 import {CarFront,ChevronDown,ChevronRight,RotateCcw} from 'lucide-react'
 import {center} from '@/lib/opportunities/geography'
 import {chooseFlag,defaultSettings,filters,practices,reasons,type Flag,type Settings,type Weights} from '@/lib/jobs/board'
@@ -7,11 +8,14 @@ import {Panel} from '../directory/panel'
 import {useFinder} from '../opportunities/context'
 import {jobKey} from '@/lib/jobs/map'
 
-export function FlagChoice({flag,count=false}:{flag:Flag;count?:boolean}) {
+export function FlagChoice({flag}:{flag:Flag}) {
   const {board:{settings,change,results}}=useFinder()
-  const n=results.active.filter(m=>m.flags[flag]).length
+  const n=results.ranked.filter(m=>m.flags[flag]).length
+  const id=useId()
+  const label=n+(n===1?' matching ad':' matching ads')
   return <button type="button" className="jc-chip" aria-pressed={settings.flags.includes(flag)}
-    onClick={()=>change({flags:chooseFlag(settings,flag)})}>{filters[flag]}{count && <span>{n}</span>}</button>
+    aria-label={filters[flag]} aria-describedby={id} data-empty={!n}
+    onClick={()=>change({flags:chooseFlag(settings,flag)})}>{filters[flag]}<span aria-hidden="true">{n}</span><small className="sr-only" id={id}>{label}</small></button>
 }
 function Choices({title,flags}:{title:string;flags:Flag[]}) {
   return <fieldset><legend>{title}</legend>
@@ -28,7 +32,7 @@ export function JobFilters() {
     <button className="of-primary" onClick={close}>{n===1?'Show 1 ad':n?'Show '+n+' ads':'Back to results'}</button>
   </div>}>
     <div className="jc-filters">
-      <p className="jc-sub" role="status">{n} of {results.active.length} ads in your search. Each selected condition needs evidence for the same job. Unknowns stay out.</p>
+      <p className="jc-sub" role="status"><strong>{n} of {results.active.length} ads</strong> in your search. Counts show how many also meet each condition. Unknowns stay out.</p>
       <Choices title="Eligibility & support" flags={['class2027','grads','mentorship','site']}/>
       <Choices title="Work schedule" flags={['full','part','contract','weekdays']}/>
       <fieldset><legend>Practice &amp; growth</legend>

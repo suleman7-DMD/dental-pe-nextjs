@@ -12,6 +12,7 @@ import {normalize} from '@/lib/directory/contact'
 import {defaults, withRule, type Preferences, type Result} from '@/lib/opportunities/recommend'
 import {roleFilters} from '@/lib/opportunities/roles'
 import {DailyLink} from '../jobs/dashboard'
+import {SavedChanges} from '../jobs/saved-changes'
 import {JobBadge,useJobs} from '../jobs/feed'
 import {titles,statuses} from '@/lib/jobs/facts'
 import {hiring,liveStatus} from '@/lib/jobs/public'
@@ -150,8 +151,9 @@ export function SavedSheet({offices}: {offices:LiveOffice[]}) {
   const last = saved.get(value.recent)
   return <Panel title="Saved" close={close}>
     <div className="of-edit of-saved">
-      <p>Offices, notes, searches and preferences stay in this browser. Clearing site data removes them.</p>
-      {last && <button className="of-insight of-resume" onClick={() => open(value.recent)}>
+      <p>Saved in this browser only. Clearing site data removes your list, notes and searches.</p>
+      <SavedChanges/>
+      {last && <button className="of-insight of-resume" onClick={() => open(value.recent,value.recentJob)}>
         <span>Last viewed<strong>{displayName(last)}</strong></span><ArrowRight size={17}/></button>}
       {value.prefs.goal==='job' && !!(index.handled.size || value.prefs.newOnly) &&
         <button className="of-secondary" onClick={()=>apply({...value.prefs,newOnly:!value.prefs.newOnly})}>
@@ -209,14 +211,15 @@ export function SavedSheet({offices}: {offices:LiveOffice[]}) {
 }
 
 function Comparison({r}: {r:Result}) {
-  const {prefs,selectArea,journal,saveArea,open} = useFinder()
+  const {prefs,selectArea,journal,saveArea,open,board} = useFinder()
   const saved = journal.value.areas.includes(r.zip)
   const first = r.matches[0]?.row
   return <details className="of-comparison">
     <summary><strong>{r.name} · {r.zip}</strong><ChevronRight size={17}/></summary>
-    {first && <button className="of-result-line" onClick={()=>open(first.id)}>{first.name}<ChevronRight size={16}/></button>}
+    {first && <button className="of-result-line" onClick={()=>open(first.id,prefs.goal==='job'?board.results.offices.get(first.id)?.[0]?.ad.id:undefined)}>{first.name}<ChevronRight size={16}/></button>}
     <div className="of-stat-list">
       <div><span>Matching / all offices</span><b>{r.matches.length} / {r.offices.length}</b></div>
+      {prefs.goal==='job' && board.featured && <div><span>Matches with checked ads</span><b>{r.matches.filter(f=>board.results.offices.has(f.row.id)).length}</b></div>}
       <div><span>Dentist roles mentioned</span><b>{r.roles}</b></div>
       <div><span>Careers links</span><b>{r.careers}</b></div>
       {!!prefs.home && <div><span>First office</span><b>{driveLabel(r.matches[0]?.drive)}</b></div>}
@@ -233,7 +236,7 @@ function Comparison({r}: {r:Result}) {
 }
 
 export function CompareSheet({zip}: {zip:string}) {
-  const {index,search,journal,close,prefs,selectArea} = useFinder()
+  const {index,search,journal,close,prefs,selectArea,board} = useFinder()
   const [codes,choose] = useState(() => [...new Set([zip, ...journal.value.areas, ...search.picks.map(r=>r.zip)].filter(z => index.byZip.has(z)))].slice(0,3))
   const [query,set] = useState('')
   const options = index.regions.filter(r => !r.market.postal && !codes.includes(r.zip) &&
@@ -254,12 +257,12 @@ export function CompareSheet({zip}: {zip:string}) {
       </div> : <p className="of-insight">{job?'No matches in these areas.':'No area here has both a match and enough evidence for a supply comparison.'}</p>)}
       {!!results.length && <table className="of-table" aria-label="Area comparison">
         <thead><tr><th>Area</th><th>Matches</th><th>{job?'Role leads':'People / office'}</th>
-          <th>{job?'Careers links':'Within 4 mi'}</th><th aria-label="Remove"/></tr></thead>
+          <th>{job?board.featured?'With ads':'Careers links':'Within 4 mi'}</th><th aria-label="Remove"/></tr></thead>
         <tbody>{results.map(r=><tr key={r.zip} data-top={r===first}>
           <th scope="row"><button onClick={()=>selectArea(r.zip)}>{r.name}<small>{r.zip}</small></button></th>
           <td>{number(r.matches.length)}</td>
           <td>{job?r.roles:number(r.market.residents)}</td>
-          <td>{job?r.careers:number(r.radius?.ratio)}</td>
+          <td>{job?board.featured?r.matches.filter(f=>board.results.offices.has(f.row.id)).length:r.careers:number(r.radius?.ratio)}</td>
           <td><button aria-label={'Remove '+r.zip} onClick={()=>choose(codes.filter(c=>c!==r.zip))}><X size={15}/></button></td>
         </tr>)}</tbody>
       </table>}
@@ -281,9 +284,10 @@ export function MethodSheet() {
     <h3>{p.goal === 'job' ? 'Start with a place to ask' : 'Look for lower listed supply'}</h3>
     {p.goal === 'job' ? <>
       <p>Of {qty(index.rows.length)} in scope, {number(role)} mention a dentist role and {number(career)} link to careers. A role can close. A careers page can cover other locations or occupations.</p>
-      <p>With equal fit, we favor more offices describing a dentist role among the best matches. Application instructions, standing applications and conflicting locations receive less weight. Next come other role leads, the number of best matches when you set preferences, offices with a role or careers link, matching offices and team rosters. Several branches can share an employer.</p>
+      <p>With equal fit, we first favor areas with more offices that have a recently checked ad matching your job filters. Each office counts once. Ties use your ad sort. This extra signal pauses for overdue or interrupted checks. Directory options remain visible when an ad is missing.</p>
+      <p>Next come office-specific dentist roles, general role leads, the number of best matches when you set preferences, offices with a role or careers link, matching offices and team rosters. Several branches can share an employer.</p>
       <p>Titles, schedules and experience come from the same office-specific role note. We favor statements with a schedule. Dates marked “Checked” describe the evidence review. Read the original source for posting dates and terms.</p>
-      <p>Within an area, we put dentist mentions first and flag uncertain work addresses. We favor clear contact details, careers links, stronger sources and team evidence. A roster may include visiting specialists.</p>
+      <p>Within an area, we prioritize matching ads, then dentist mentions and flag uncertain work addresses. A roster may include visiting specialists.</p>
     </> : <>
       <p>We look for many residents per listed general office in two places, the ZIP and a 4-mile circle near its population center. We subtract the population margin and allow one extra office in each, then rank by the lower of those two ratios. The cards show unadjusted ratios.</p>
       <p>A circle is straight-line context. ACS tract populations are distributed using 2020 block population shares. Allocation can miss later development. Both counts use all offices in scope. An unmapped listing still counts in its ZIP.</p>

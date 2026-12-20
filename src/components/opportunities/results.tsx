@@ -8,6 +8,7 @@ import {alternatives, defaults, withRule, type Fit, type Preferences, type Resul
 import {roleFilters} from '@/lib/opportunities/roles'
 import {useFinder} from './context'
 import {DailyLink} from '../jobs/dashboard'
+import {DailyBrief,useHighlights} from '../jobs/brief'
 import {ChipBar} from './preferences'
 import {OfficeRow} from './office'
 
@@ -20,6 +21,13 @@ export function whyArea(area: Result, p: Preferences, search: Search) {
       (search.typical?' vs a typical '+number(search.typical)+'.':' per office.')
   }
   if (!n) return 'No matching office here with these preferences.'
+  if (area.adOffices) {
+    const count=area.adOffices
+    const others=n-count
+    const start=qty(count)+(count===1?' has':' have')+' a recently checked ad'
+    if (search.positive.length) return start+' among your best matches. '+qty(n)+' fit at least one preference.'
+    return start+'. '+(others?qty(others,'other office')+' to approach here.':'Confirm availability before visiting.')
+  }
   const onlyRoles = search.positive.every(rule=>rule.id==='dentist_role' || roleFilters.some(([id])=>id===rule.id))
   if (onlyRoles && area.roleSites > 1) {
     const sites = area.matches.filter(f=>f.quality===area.best && (f.row.roleInfo?.rank ?? 0)>=2)
@@ -73,6 +81,7 @@ function caution(r: Result, p: Preferences) {
   if (r.matches.some(f => f.hits.some(h => h.kind === 'lead'))) return 'Related leads need direct confirmation.'
   if (p.rules.some(r=>r.mode==='avoid')) return 'Unknowns remain. Ask about anything you want to avoid.'
   if (p.rules.length > 0) return r.matches.some(f=>f.hits.some(h=>h.scope==='practice')) ? 'Some statements are practice-wide. Confirm this location.' : ''
+  if (r.adOffices) return r.matches.length<10?'Fewer backup options if an ad has closed.':'Check that these roles are still open.'
   if (!r.roles) return ''
   if (r.matches.length < 10) return 'Fewer backup options if the role has closed.'
   if (r.roles === 1 && r.matches.length >= 20) return 'More offices to approach, but only one mentions a dentist role.'
@@ -252,6 +261,7 @@ function CountSummary() {
 export function Results({zip}: {zip:string}) {
   const {search:q,index,prefs:p,show,journal,book,date,open,selectArea,screens,preview} = useFinder()
   const [more, showMore] = useState(0)
+  const highlighted=useHighlights()
   const r = q.byZip.get(zip)
   const active = p.home && !screens[p.home]?.times
   const extra = q.ranked.filter(a => !q.picks.includes(a))
@@ -262,17 +272,18 @@ export function Results({zip}: {zip:string}) {
   const job = p.goal === 'job'
   const roles = job ? q.matches.filter(f=>f.role).length : 0
   return <>
+    {highlighted && <DailyBrief/>}
     <div className="of-feed-heading">
-      <h1>{job ? 'Where to start' : 'Where to scout'}</h1>
+      <h1>{highlighted?'Areas to explore':job ? 'Where to start' : 'Where to scout'}</h1>
       <button className="of-link of-compare-mobile" aria-label="Compare areas" onClick={()=>show('compare')}><Scale size={16}/><span>Compare</span></button>
       <button className="of-link" onClick={() => show('method')}><CircleHelp size={15}/>Why these?</button>
     </div>
-    {job && <DailyLink/>}
+    {job && !highlighted && <DailyLink/>}
     {!!roles && <div className="of-intro of-role-link">
       <button className="of-link" onClick={()=>show('roles')} aria-label="View dentist role leads">{qty(roles,'role lead')}<ChevronRight size={15}/></button>
-      <span>Confirm openings directly.</span>
+      <span>{highlighted?'Directory mentions can overlap ads.':'Confirm openings directly.'}</span>
     </div>}
-    {!roles && !preview && !p.home && !p.rules.length && <p className="of-intro">{job ? 'No office-specific dentist roles found. Ask about openings.' :
+    {!highlighted && !roles && !preview && !p.home && !p.rules.length && <p className="of-intro">{job ? 'No office-specific dentist roles found. Ask about openings.' :
       'Fewer listed offices per resident, checked across ZIP lines. Verify local competition before investing.'}</p>}
     <MapPreview/>
     <ChipBar/>
@@ -285,7 +296,7 @@ export function Results({zip}: {zip:string}) {
         <span><strong>{r.name} · {r.zip}</strong><small>{whyArea(r,p,q)}</small></span><ChevronRight size={18}/></button>)}
       {extra.length > more && <button className="of-secondary of-more" onClick={() => showMore(more+10)}><Plus size={16}/>More starting areas</button>}
     </>}
-    {recent && <button className="of-result-line" onClick={() => open(recent.id)}><Bookmark size={16}/>Return to {recent.name}<ChevronRight size={16}/></button>}
+    {recent && <button className="of-result-line" onClick={() => open(recent.id,recent.id===journal.value.recent?journal.value.recentJob:undefined)}><Bookmark size={16}/>Return to {recent.name}<ChevronRight size={16}/></button>}
     {previous && <button className="of-result-line" onClick={() => selectArea(previous.zip)}>Revisit {previous.name} · {previous.zip}<ChevronRight size={16}/></button>}
     <div className="of-footnote">
       <p>{qty(index.rows.length)} · {shortDate(date)}{!job && ' · '+number(q.excludedAreas)+' areas set aside for limited evidence.'}</p>

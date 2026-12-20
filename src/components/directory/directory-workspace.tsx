@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { ArrowDownUp, Bookmark, ChevronDown, Download, MapPin, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowDownUp, ArrowRight, Bookmark, BriefcaseBusiness, ChevronDown, Download, MapPin, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useLiveDirectory } from '@/lib/hooks/use-live-directory'
 import type { LiveOffice } from '@/lib/directory/live-directory'
 import { shortDate } from '@/lib/directory/edition'
@@ -156,8 +156,11 @@ function Workspace() {
         : <>
           <div className={map ? 'dir-map-toolbar' : 'dir-wrap dir-list-wrap'}>
             {!map && <header className="dir-title">
-              <div><h1>{title}</h1><p>{saved ? 'Your job search and notes stay in this browser.' : 'General dentistry across Chicagoland'} · <Link className="jc-inline" href="/?hiring=1">Daily Job Checks</Link></p></div>
+              <div><h1>{title}</h1>
+                <p>{saved ? 'Your job search and notes stay in this browser.' : 'General dentistry across Chicagoland'}</p>
+              </div>
               <div className="dir-actions">
+                <Link className="dir-daily" href="/?hiring=1" aria-label="Daily Job Checks"><BriefcaseBusiness size={16}/><span>Daily Job Checks</span><span>Jobs</span><ArrowRight size={15}/></Link>
                 <button type="button" className="dir-sync" aria-label="Refresh directory" title="Check for new data" disabled={live.isFetching} onClick={() => void live.refetch()}>
                   <RefreshCw className={live.isFetching ? 'animate-spin' : ''}/>{shortDate(date)}
                 </button>

@@ -1,13 +1,13 @@
 /* Desktop and mobile directory. Styles for the map stay with its controls. */
 
 .directory-app {
-  --ink: #162f40;
-  --sub: #526975;
-  --tint: #f4f7f8;
-  --rule: #dce5e9;
-  --deep: #005d58;
-  --accent: #006f68;
-  --sea: #e6f5f2;
+  --ink: #12333e;
+  --sub: #4e666d;
+  --tint: #f3f7f6;
+  --rule: #dae6e4;
+  --deep: #03544f;
+  --accent: #006d61;
+  --sea: #e2f4ed;
   --paper: #fff;
   --gutter: clamp(20px, 4vw, 64px);
   --font: var(--font-heading), var(--font-sans), sans-serif;
@@ -59,6 +59,10 @@
 }
 .dir-brand {color:var(--ink);display:inline-flex;align-items:center;gap:9px;letter-spacing:-.04em;font:700 20px var(--font);white-space:nowrap}
 .dir-brand b {color:var(--accent)}
+.dir-brand svg {color:var(--accent);width:33px;height:39px}
+.dir-daily {display:inline-flex;gap:8px;align-items:center;min-height:42px;border-radius:13px;background:var(--deep);color:white;font-size:13px;font-weight:600;padding:0 16px;white-space:nowrap}
+.dir-daily:hover {background:var(--accent)}
+.dir-daily span+span {display:none}
 .dir-header nav {display:flex;align-items:stretch;gap:14px;align-self:stretch;margin-right:auto;margin-left:clamp(18px,3vw,52px)}
 .dir-header nav a {
   display:inline-flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap;
@@ -107,10 +111,10 @@
 .dir-sort svg {width:15px;height:15px}
 .dir-sort select {min-height:34px;font-size:13px;font-weight:500;max-width:128px}
 .dir-stage {max-width:100%;color:var(--deep);background:white;border:1px solid #c5dbd9;font-size:13px;border-radius:8px;padding:7px 8px;white-space:nowrap}
-.dir-results,.dir-zip-table,.dir-comparison,.dir-empty {background:white;border:1px solid var(--rule);box-shadow:0 2px 6px #1c414b06;border-radius:15px}
+.dir-results,.dir-zip-table,.dir-comparison,.dir-empty {background:white;border:1px solid var(--rule);box-shadow:0 4px 16px -7px #143f4819;border-radius:16px}
 .dir-results {isolation:isolate}
 .dir-row {display:grid;grid-template-columns:1.45fr 1.12fr .78fr .74fr 81px;align-items:center;gap:20px;padding:0 clamp(14px,1.65vw,26px)}
-.dir-colnames,.dir-zip-table thead {background:#eef3f5;color:#435f6d;font-size:12px;line-height:1.4;font-weight:500}
+.dir-colnames,.dir-zip-table thead {background:#e7f1ef;color:#36585c;font-size:12px;line-height:1.4;font-weight:600}
 .dir-colnames {position:sticky;top:0;z-index:5;border-radius:14px 14px 0 0;min-height:43px;box-shadow:inset 0 -1px var(--rule)}
 .dir-colnames button,.dir-zip-table thead button {display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:40px}
 .dir-colnames button[aria-pressed="true"],.dir-colnames button:hover,.dir-zip-table thead button:hover {color:var(--deep)}
@@ -157,7 +161,7 @@
   padding:0;border:0;color:var(--ink);box-shadow:-16px 0 50px #05172821;overflow:hidden;background:white
 }
 .dir-panel.small {width:min(440px,100vw)}
-.dir-panel::backdrop {background:#0f283f4f}
+.dir-panel::backdrop {background:#0a293858;backdrop-filter:blur(2px)}
 .dir-panel[open] {animation:dir-open .16s ease-out}
 @keyframes dir-open {from {transform:translateX(24px);opacity:.4}}
 .dir-panel-inner {display:flex;flex-direction:column;height:100%}
@@ -330,7 +334,15 @@
   .directory-app h1 {font-size:24px}
   .dir-title {align-items:center;gap:9px;margin-bottom:16px}
   .dir-title p {font-size:12px;line-height:1.45}
-  .dir-title .dir-actions {gap:0}
+  .dir-title .dir-actions {gap:7px}
+  .dir-list-wrap .dir-title {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;margin-bottom:12px}
+  .dir-list-wrap .dir-title>div {display:contents}
+  .dir-list-wrap .dir-title h1 {grid-row:1;grid-column:1}
+  .dir-list-wrap .dir-title p {grid-row:2;grid-column:1;margin:0}
+  .dir-list-wrap .dir-title .dir-export {grid-row:1;grid-column:2;justify-self:end;min-height:36px;width:36px}
+  .dir-list-wrap .dir-title .dir-daily {grid-row:2;grid-column:2;justify-self:end;min-height:32px;gap:4px;padding:0 1px 0 6px;background:transparent;color:var(--accent);font-size:13px}
+  .dir-daily span+span {display:inline}
+  .dir-daily span:first-of-type,.dir-daily svg:first-child {display:none}
   .dir-title .dir-sync {display:none}
   .dir-title .dir-export {width:40px;padding:0}
   .dir-export span {display:none}

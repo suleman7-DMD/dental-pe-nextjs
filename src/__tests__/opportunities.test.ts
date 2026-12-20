@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import {existsSync, readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {createIndex, defaults, evaluate, recommend, alternatives, withRule, countMatches, fitsTime, minutesSpare, previewRules, type Preferences} from '@/lib/opportunities/recommend'
+import {createIndex, defaults, evaluate, recommend, withAds, alternatives, withRule, countMatches, fitsTime, minutesSpare, previewRules, type Preferences} from '@/lib/opportunities/recommend'
 import {activeProfile, type Profile, type ProfileNote, type PlanIndex, type PlanStatement} from '@/lib/directory/profiles'
 import type {DirectorySnapshot, LiveOffice} from '@/lib/directory/live-directory'
 import {officeCsv} from '@/lib/directory/explore'
@@ -166,6 +166,25 @@ describe('office-level evidence for recommendations',()=>{
     expect(q.picks[0].roleSites).toBe(2)
     expect(q.byZip.get('60004')?.roles).toBe(2)
     expect(q.byZip.get('60004')?.roleSites).toBe(1)
+    const ranks=new Map([['backup4',0],['backup2',1],['not-in-directory',2]])
+    const enriched=withAds(q,defaults,ranks)
+    expect(enriched.picks[0].zip).toBe('60004')
+    expect(enriched.picks[0].adOffices).toBe(2)
+    expect(enriched.picks[0].matches[0].row.id).toBe('backup4')
+    expect(enriched.matches.length).toBe(q.matches.length)
+    expect(q.picks[0].zip).toBe('60540')
+    expect(withAds(q,defaults,new Map())).toBe(q)
+    const scout={...defaults,goal:'scout' as const}
+    const ownership=recommend(idx,scout)
+    expect(withAds(ownership,scout,ranks)).toBe(ownership)
+    const roleOnly=must('dentist_role')
+    const strict=withAds(recommend(idx,roleOnly),roleOnly,ranks)
+    expect(strict.picks[0].zip).toBe('60540')
+    expect(strict.matches.every(f=>f.role)).toBe(true)
+    const prefer=withRule(defaults,'dentist_role',{mode:'prefer'})
+    const preferred=withAds(recommend(idx,prefer),prefer,ranks)
+    expect(preferred.picks[0].zip).toBe('60540')
+    expect(preferred.byZip.get('60004')?.matches[0].role).toBe(true)
   })
   it('handles unknowns, no matches, duplicate IDs, mailing ZIPs and missing pins',()=>{
     const p=office('a')

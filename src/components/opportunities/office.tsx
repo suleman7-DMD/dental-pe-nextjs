@@ -11,6 +11,8 @@ import {stages} from '@/lib/directory/shortlist'
 import {useFinder} from './context'
 import {JobBadge,useOfficeJobs} from '../jobs/feed'
 import {sameAd} from '@/lib/jobs/corroboration'
+import {sourceLink} from '@/lib/jobs/public'
+import {schedules,titles} from '@/lib/jobs/facts'
 
 export function driveLabel(pair: RoadPair | undefined) {
   if (!pair) return 'No road estimate'
@@ -69,11 +71,16 @@ export function nextStep(f: Fit, p: Preferences) {
 }
 
 export function OfficeRow({fit:f, primary=false, showCity=false, showRole=false}: {fit:Fit; primary?:boolean; showCity?:boolean; showRole?:boolean}) {
-  const {prefs,book,open,setHover,hover,notify} = useFinder()
+  const {prefs,book,open,setHover,hover,notify,board,preview} = useFinder()
   const {row} = f
-  const saved = book.ids.has(row.id)
+  const featured=prefs.goal==='job' && board.featured && !showRole && !preview && f.eligible
+    ? board.results.offices.get(row.id)?.[0]:undefined
+  const ad=featured?.ad
+  const source=ad?.sources.find(s=>s.current)
+  const link=source && sourceLink(source,row.office)
+  const saved = ad?!!book.jobs[row.id]?.ids.includes(ad.id):book.ids.has(row.id)
   const stage = book.stages[row.id]
-  const action = nextStep(f, prefs)
+  const action = link?.href?{url:link.href,text:link.label}:nextStep(f, prefs)
   const role = prefs.goal === 'job' && !f.excluded && row.roleInfo
   const spare = minutesSpare(f.drive,prefs)
   const calling = action?.url.startsWith('tel:')
@@ -83,31 +90,32 @@ export function OfficeRow({fit:f, primary=false, showCity=false, showRole=false}
     <div className="of-office-head">
       <div>
         <a href={officeLink(row.office)} className="of-name" onClick={e => {
-          if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {e.preventDefault();open(row.id)}
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {e.preventDefault();open(row.id,ad?.id)}
         }}>{row.name}</a>
-        {prefs.goal==='job' && <JobBadge id={row.id}/>}
+        {prefs.goal==='job' && <JobBadge id={row.id} job={ad?.id}/>}
         {(primary || showCity) && <p className="of-address">{row.office.address}{showCity && ' · '+row.office.city+' '+row.zip}</p>}
         {saved && stage && stage!=='interested' && <p className="of-status">{stages[stage]}</p>}
       </div>
-      <button className="of-save" aria-label={(saved ? 'Unsave ' : 'Save ') + row.name} title={saved ? 'Remove from saved' : 'Save office'}
+      <button className="of-save" aria-label={(saved ? 'Unsave ' : 'Save ') + row.name} title={saved ? 'Remove from saved' : ad?'Save this ad and office':'Save office'}
         disabled={!book.loaded} aria-pressed={saved} onClick={() => {
-          book.toggle(row.id)
-          notify(saved ? 'Removed from saved offices' : row.name + ' saved')
+          book.toggle(row.id,ad?.id)
+          notify(saved ? ad?'Removed saved ad':'Removed from saved offices' : row.name + ' saved')
         }}><Bookmark size={17} fill={saved ? 'currentColor' : 'none'}/>{primary && <span>{saved ? 'Saved' : 'Save'}</span>}</button>
     </div>
-    <div className="of-reason" data-good={!f.excluded && ((prefs.goal === 'job' && f.role) || !!f.hits.length)}
+    <div className="of-reason" data-good={!f.excluded && (!!ad || (prefs.goal === 'job' && f.role) || !!f.hits.length)}
       data-fit={f.hits.length ? !f.all ? 'partial' : f.exact === f.hits.length ? 'documented' : 'lead' : undefined}>
-      <span>{officeReason(f,prefs)}</span>
+      <span>{ad && !f.hits.length?[titles[ad.title],schedules[ad.schedule],ad.requisition].filter(Boolean).join(' · '):officeReason(f,prefs)}</span>
       {f.drive !== undefined && <span className="of-drive"><CarFront size={14}/>{driveLabel(f.drive)}</span>}
     </div>
     {role && showRole && <p className="of-job-note">{role.source.text}</p>}
-    {role && primary && <time className="of-role-date" dateTime={role.source.date}>Checked {shortDate(role.source.date)}</time>}
+    {ad && primary && ad.lastVerified && <time className="of-role-date" dateTime={ad.lastVerified}>Ad checked {shortDate(ad.lastVerified)}</time>}
+    {!ad && role && primary && <time className="of-role-date" dateTime={role.source.date}>Checked {shortDate(role.source.date)}</time>}
     {spare != null && spare>=0 && spare<5 && <p className="of-caution"><TriangleAlert size={14}/>Under 5 min to spare on at least one drive, before traffic.</p>}
     {row.contact && <p className="of-caution"><TriangleAlert size={14}/>Confirm contact details before visiting.</p>}
     {primary && <div className="of-office-actions">
       {action && <a className="of-next" href={action.url} target={calling ? undefined : '_blank'} rel="noreferrer">
         {calling && <Phone size={14}/>}{action.text}{!calling && <ArrowUpRight size={15}/>}</a>}
-      <button className="of-link" onClick={() => open(row.id)}>Office details <ChevronRight size={15}/></button>
+      <button className="of-link" onClick={() => open(row.id,ad?.id)}>{ad?'Job details':'Office details'} <ChevronRight size={15}/></button>
     </div>}
   </article>
 }

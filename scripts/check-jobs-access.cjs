@@ -67,6 +67,21 @@ async function run(browser) {
   await keys(page.locator('.jc-map-office'))
   await expect(dialog.locator('.jc-job').first()).toBeVisible()
   await close()
+  await page.goto(base+'/',{waitUntil:'domcontentloaded'})
+  await expect(page.locator('.jc-brief')).toBeVisible({timeout:45000})
+  await page.addScriptTag({path:require.resolve('axe-core')})
+  await audit('small phone picks')
+  await keys(page.locator('.jc-help'))
+  await audit('how picks work')
+  await keys(page.locator('.jc-help'))
+  for(const width of widths) {
+    await page.setViewportSize({width,height:width<=340?568:840})
+    const overflow=await page.evaluate(()=>[...document.querySelectorAll('html,body,main,.of-layout,.of-toolbar,.of-feed,.of-header,.of-feed-heading,.jc-brief,.jc-spot,.jc-spot-top,.jc-spot-footer,.of-recommendation')]
+      .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>[e.className,e.clientWidth,e.scrollWidth]))
+    if(overflow.length) findings.push({home:width,overflow})
+  }
+  await page.setViewportSize({width:1366,height:910})
+  await audit('desktop picks')
   expect(errors).toEqual([])
   if(findings.length) {
     console.error(JSON.stringify(findings).slice(0,4800))

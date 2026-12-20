@@ -176,7 +176,7 @@ function trip(f: Fit) {
 const band = (f: Fit) => Math.floor(trip(f) / 600)
 const byName = new Intl.Collator('en-US', {numeric:true, sensitivity:'base'})
 
-function officeOrder(p: Preferences) {
+function officeOrder(p: Preferences,adRanks?:ReadonlyMap<string,number>) {
   const job = p.goal === 'job'
   const roleValue = (f: Fit) => f.row.roleInfo?.rank ?? 0
   const career = (f: Fit) => f.row.jobs ? (f.row.work && !f.role && /hygienist/i.test(f.row.work.text) ? 1 : 2) : 0
@@ -184,6 +184,7 @@ function officeOrder(p: Preferences) {
   const capacity = (f: Fit) => Number(f.row.facts.get('operatories')?.kind==='documented' || f.row.facts.get('workload')?.kind==='documented')
   return (a: Fit, b: Fit) => b.quality - a.quality ||
     (p.home && p.shorter ? band(a) - band(b) : 0) ||
+    (job && adRanks ? (adRanks.get(a.row.id)??Infinity)-(adRanks.get(b.row.id)??Infinity) : 0) ||
     (job ? roleValue(b) - roleValue(a) : history(b) - history(a)) ||
     Number(!!a.row.contact) - Number(!!b.row.contact) ||
     (!job ? capacity(b)-capacity(a) : 0) ||
@@ -208,12 +209,16 @@ export interface Result extends Region {
   best: number
   bestCount: number
   leads: number
+  adOffices?: number
+  firstAdRank?: number
 }
 
 function areaOrder(p: Preferences) {
   const compare = (a: Result, b: Result) => b.best - a.best ||
     (p.home && p.shorter ? band(a.matches[0]) - band(b.matches[0]) : 0) ||
     (p.goal === 'scout' ? (b.supplyFloor || 0) - (a.supplyFloor || 0) :
+      (b.adOffices || 0) - (a.adOffices || 0) ||
+      (a.firstAdRank ?? Infinity) - (b.firstAdRank ?? Infinity) ||
       b.roleSites - a.roleSites || Number(b.roles > 0) - Number(a.roles > 0) ||
       (p.rules.some(r => r.mode !== 'avoid') ? b.bestCount - a.bestCount : 0) ||
       b.leads - a.leads || b.matches.length - a.matches.length || b.teamPages - a.teamPages) ||
@@ -280,6 +285,25 @@ export function recommend(index: Index, p: Preferences, times?: Times) {
     byZip:new Map(results.map(r => [r.zip, r]))}
 }
 export type Search = ReturnType<typeof recommend>
+
+// Keep the directory's eligibility, commute limits and quality tiers intact.
+// A location can have several requisitions. Count it once, using the order
+// chosen for Daily Job Checks. Never feed these signals into ownership mode.
+export function withAds(base:Search,p:Preferences,adRanks:ReadonlyMap<string,number>):Search {
+  if(p.goal!=='job' || !adRanks.size) return base
+  const order=officeOrder(p,adRanks)
+  const results=base.results.map(area=>{
+    if(!area.matches.some(f=>adRanks.has(f.row.id))) return area
+    const matches=[...area.matches].sort(order)
+    const best=matches.filter(f=>f.quality===area.best && adRanks.has(f.row.id) &&
+      (!p.home || !p.shorter || band(f)===band(matches[0])))
+    return {...area,matches,available:[...area.available].sort(order),adOffices:best.length,
+      firstAdRank:best.length?adRanks.get(best[0].row.id):undefined}
+  })
+  const byZip=new Map(results.map(r=>[r.zip,r]))
+  const ranked=base.ranked.map(r=>byZip.get(r.zip)!).sort(areaOrder(p))
+  return {...base,results,byZip,ranked,picks:varied(ranked),matches:[...base.matches].sort(order)}
+}
 
 // Preview an edit against all current constraints, with counts of distinct
 // locations. These counts remain valid even for a strict zero-result search.
