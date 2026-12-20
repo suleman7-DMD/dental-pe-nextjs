@@ -10,7 +10,7 @@ import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { contours } from 'd3-contour'
 import metadata from '../../../data/routing/chicago.bin.json'
-import type { CommuteLeg, CommutePoint } from './commute'
+import { SCREEN_MINUTES, type RoadPair, type RoadScreen, type CommuteLeg, type CommutePoint } from './commute'
 import type { CatchmentGeometry, Contour } from './catchment'
 
 export class RouteGap extends Error {}
@@ -211,4 +211,114 @@ export async function localCatchment(p: CommutePoint): Promise<CatchmentGeometry
   })
   return { type:'FeatureCollection', features, generatedAt:new Date().toISOString(), source:'osm',
     roadDate:metadata.dataAsOf, snapMeters:Math.round(origin.distance) }
+}
+
+// Two bounded one-to-many searches for a ZIP reference point. Search states
+// are still edges. A reverse walk charges the ORIGINAL turn and stop cost.
+// Never route from scratch for each practice, or assume a symmetric drive.
+type RoadIndex = {
+  first: Int32Array
+  from: Uint32Array
+  previous: Int32Array
+  cells: Map<number, number[]>
+}
+let roadIndex: RoadIndex | undefined
+const gridSize = 10_000 // .01°, larger than a 500 m snap in both axes
+const gridKey = (x: number, y: number) => x * 32768 + y
+
+function buildRoadIndex(g: Graph): RoadIndex {
+  if (roadIndex) return roadIndex
+  const first = new Int32Array(g.n).fill(-1)
+  const from = new Uint32Array(g.edges)
+  const previous = new Int32Array(g.edges)
+  const cells = new Map<number, number[]>()
+  for (let v = 0; v < g.n; v++) {
+    for (let e = g.start[v]; e < g.start[v + 1]; e++) {
+      const u = g.end[e]
+      from[e] = v
+      previous[e] = first[u]
+      first[u] = e
+    }
+    if (!g.snap[v]) continue
+    const key = gridKey(Math.floor(g.x[v] / gridSize), Math.floor(g.y[v] / gridSize))
+    const cell = cells.get(key)
+    if (cell) cell.push(v)
+    else cells.set(key, [v])
+  }
+  roadIndex = {first, from, previous, cells}
+  return roadIndex
+}
+
+function snap(g: Graph, index: RoadIndex, point: CommutePoint) {
+  const x = Math.round(point.lon * SCALE), y = Math.round(point.lat * SCALE)
+  const col = Math.floor(x / gridSize), row = Math.floor(y / gridSize)
+  let id = -1, min = Infinity, distance = Infinity
+  for (let i = col - 1; i <= col + 1; i++) for (let j = row - 1; j <= row + 1; j++) {
+    const cell = index.cells.get(gridKey(i, j))
+    if (!cell) continue
+    for (const v of cell) {
+      const d = Math.hypot((g.x[v] - x) * X / SCALE, (g.y[v] - y) * Y / SCALE)
+      const score = d + (g.snap[v] === 1 ? 65 : 0)
+      if (d <= 500 && (score < min || (score === min && v < id))) {
+        id = v
+        min = score
+        distance = d
+      }
+    }
+  }
+  return id < 0 ? null : {id, distance}
+}
+
+function screen(g: Graph, index: RoadIndex, origin: number, avoidTolls: boolean, reverse: boolean) {
+  const {first, from, previous} = index
+  // All edge costs are nonnegative integer deciseconds. A bounded array of
+  // queues avoids a heap operation for every street in the Chicago region.
+  const limit = SCREEN_MINUTES * 600
+  const queues: number[][] = Array.from({length: limit + 1}, () => [])
+  const best = new Uint32Array(g.n).fill(INF)
+  const time = new Uint32Array(g.edges).fill(INF)
+  function relax(via: number, before: number, arrived: number) {
+    const begin = g.start[via], end = g.start[via + 1]
+    const other = before < 0 ? -1 : reverse ? g.end[before] : from[before]
+    const stopped = arrived + (before < 0 ? 0 : 10 * g.stop[via])
+    for (let e = reverse ? first[via] : begin; reverse ? e >= 0 : e < end; e = reverse ? previous[e] : e + 1) {
+      if (time[e] <= stopped || (avoidTolls && (g.flags[e] & 1))) continue
+      const next = reverse ? from[e] : g.end[e]
+      if (next === other && end - begin > 1) continue
+      if (before >= 0 && g.banned.has(reverse ? e * BASE + before : before * BASE + e)) continue
+      const maneuver = before < 0 ? 0 : reverse ? turn(g, next, via, other) : turn(g, other, via, next)
+      const t = stopped + maneuver + g.duration[e]
+      if (t <= limit && t < time[e]) {
+        time[e] = t
+        queues[t].push(e)
+      }
+    }
+  }
+  best[origin] = 0
+  relax(origin, -1, 0)
+  for (let t = 0; t <= limit; t++) {
+    const bucket = queues[t]
+    for (let k = 0; k < bucket.length; k++) {
+      const e = bucket[k]
+      if (time[e] !== t) continue
+      const v = reverse ? from[e] : g.end[e]
+      if (t < best[v]) best[v] = t
+      relax(v, e, t)
+    }
+  }
+  return best
+}
+
+export async function commuteScreen(home: CommutePoint, points: CommutePoint[], avoidTolls: boolean): Promise<RoadScreen> {
+  const g = await graph(), index = buildRoadIndex(g)
+  const a = snap(g, index, home)
+  if (!a) throw new RouteGap('No street within 500 m of this ZIP reference point. Try a nearby ZIP.')
+  const targets = points.map(p => snap(g, index, p))
+  const am = screen(g, index, a.id, avoidTolls, false)
+  const pm = screen(g, index, a.id, avoidTolls, true)
+  const seconds = (t: number) => t === INF ? null : Math.ceil(t / 10)
+  const pairs = targets.map((b): RoadPair => b
+    ? [seconds(am[b.id]), seconds(pm[b.id]), Math.round(Math.max(a.distance, b.distance))]
+    : null)
+  return {pairs, roadDate: metadata.dataAsOf, homeSnap: Math.round(a.distance)}
 }

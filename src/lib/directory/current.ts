@@ -43,7 +43,7 @@ export async function currentVersion() {
   const recorded = latest.data?.recorded_at as string
   if (pointer.error || latest.error || !revision || !/^[a-f0-9]{64}$/.test(revision) || !recorded || !Number.isFinite(Date.parse(recorded))) throw new Error('Missing live revision')
   const fetchedAt = new Date().toISOString()
-  const stamp = '"' + createHash('sha256').update(revision + ':' + recorded + ':3:' + fetchedAt.slice(0,10)).digest('hex') + '"'
+  const stamp = '"' + createHash('sha256').update(revision + ':' + recorded + ':4:' + fetchedAt.slice(0,10)).digest('hex') + '"'
   return {db, revision, recorded, stamp, fetchedAt}
 }
 

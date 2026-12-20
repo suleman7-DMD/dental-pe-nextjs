@@ -4,12 +4,22 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/land-use-tiles/*': ['./data/land-use/chicagoland-2023.pmtiles'],
     '/api/commute': ['./public/data/land-use/scope.geojson', './data/routing/chicago.bin.gz'],
+    '/api/commute-screen': ['./data/routing/chicago.bin.gz'],
     '/api/catchment': ['./data/routing/chicago.bin.gz'],
   },
   // Keep shared URLs useful as the directory replaces the old dashboards.
   async redirects() {
     return [
-      { source: "/map", destination: "/directory?tab=map", permanent: false },
+      // Bookmarked directory filters and advanced map states predate the
+      // finder. Preserve their original semantics and all query parameters.
+      ...["zip", "pin", "q", "city", "nearby"].map(key => ({
+        source: "/map", has: [{type:"query" as const, key}], destination: "/directory?tab=map", permanent:false,
+      })),
+      ...["tab", "q", "zip", "city", "pin", "saved", "stage", "nearby", "location", "compare", "about",
+        "unlisted", "unavailable", "fees", "team", "work", "care", "lang", "tech", "plan", "grade", "info", "web"].map(key => ({
+        source: "/", has:[{type:"query" as const, key}], destination:"/directory", permanent:false,
+      })),
+      { source: "/map", destination: "/?map=1", permanent: false },
       { source: "/living-map", destination: "/directory?tab=map", permanent: false },
       { source: "/zips", destination: "/directory?tab=zips", permanent: false },
       { source: "/saved", destination: "/directory?tab=saved", permanent: false },

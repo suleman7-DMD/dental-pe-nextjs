@@ -41,7 +41,7 @@ export function CommutePlanner({ map, active, onClose, onPickingChange, initialW
     queryKey: ['commute-v1', home, work, weekday, avoidTolls], enabled: active && !!home && !!work,
     queryFn: async ({ signal }) => {
       const query = new URLSearchParams({ homeLon: String(home!.lon), homeLat: String(home!.lat), workLon: String(work!.lon), workLat: String(work!.lat), weekday: String(weekday), avoidTolls: String(avoidTolls) })
-      const r = await fetch(`/api/commute?${query}`, { signal }), d = await r.json()
+      const r = await fetch('/api/commute', {method:'POST',body:query,signal,cache:'no-store'}), d = await r.json()
       if (!r.ok) throw new Error(d.error || 'Commute estimates unavailable')
       return d
     }, staleTime: 300000, gcTime: 1800000, retry: false,

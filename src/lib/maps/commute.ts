@@ -24,3 +24,9 @@ export function travelTime(seconds: number): string {
   const m = Math.max(1, Math.round(seconds / 60))
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr ${m % 60} min`
 }
+
+// Road time in seconds (rounded up), then maximum endpoint snap in meters.
+// Null leg = no connected trip within the modeling horizon. Null row = no snap.
+export const SCREEN_MINUTES = 60
+export type RoadPair = [out: number | null, back: number | null, snapMeters: number] | null
+export type RoadScreen = { pairs: RoadPair[]; roadDate: string; homeSnap: number }

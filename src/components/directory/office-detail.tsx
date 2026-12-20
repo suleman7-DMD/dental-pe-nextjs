@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, Check, ChevronRight, Clipboard, Globe2, MapPin, Navigation, Phone, UsersRound } from 'lucide-react'
 import { displayName } from '@/lib/census/display-name'
 import { GRADE, SOURCE, directions, geoLabel, officeLink, shortDate, type EvidenceSource } from '@/lib/directory/edition'
@@ -83,11 +83,11 @@ function ProfileNotes({profile}: {profile:Profile}) {
   const notes = (profile.notes ?? []).filter(n => n.kind !== 'contact')
   const order = Object.keys(TOPICS)
   notes.sort((a,b) => order.indexOf(a.kind)-order.indexOf(b.kind))
-  if (!notes.length) return null
+  if (!notes.length && !profile.paymentConflict) return null
   return <section className="dir-section dir-insights">
-    <div className="dir-section-title"><h3>Practice notes</h3><span className="dir-count">{notes.length}</span></div>
-    {notes.map(n => <Note key={n.kind} note={n}/>)}
-    {profile.paymentConflict && <p className="dir-warning">Some plan entries conflict with the published payment policy. Those entries are hidden. Call to confirm.</p>}
+    {!!notes.length && <div className="dir-section-title"><h3>Practice notes</h3><span className="dir-count">{notes.length}</span></div>}
+    {notes.map((n,i) => <Note key={n.kind+i} note={n}/>)}
+    {profile.paymentConflict && <p className="dir-warning">Conflicting plan information has been withheld. Call to confirm.</p>}
   </section>
 }
 
@@ -128,7 +128,8 @@ function Team({profile}: {profile:Profile}) {
   </section>
 }
 
-export function OfficeDetail({office,offices,plans,book,open,close,map,market,area}: {
+export function OfficeDetail({office,offices,plans,book,open,close,map,market,area,summary}: {
+  summary?: ReactNode
   office?:LiveOffice; offices:LiveOffice[]; plans:PlanIndex; book:Shortlist; market?:Market
   open:(id:string)=>void; close:()=>void; map:(office:LiveOffice)=>void; area:(zip:string)=>void
 }) {
@@ -171,6 +172,7 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
           }}>{copied ? <Check/> : <Clipboard/>}{copied || 'Copy link'}</button>
         </div>
       </section>
+      {summary}
       {book.ids.has(id) && <section className="dir-section dir-private">
         <div className="dir-section-title"><h3>Job search</h3><StagePicker book={book} id={id}/></div>
         <LocalNotes id={id}/>
@@ -183,6 +185,13 @@ export function OfficeDetail({office,offices,plans,book,open,close,map,market,ar
       </section>}
       {profile && <>
         <ProfileNotes profile={profile}/>
+        {!!profile.planStatements?.length && <section className="dir-section">
+          <h3>Office statements about specific plans</h3>
+          {profile.planStatements.map(f => <article key={f.product} className="dir-note">
+            <strong>{Object.values(plans).find(p => p.product === f.product)?.label} · {f.status === 'in_network' ? 'In network' : 'Out of network'}</strong>
+            <p>{f.text}</p><div className="dir-cite"><a target="_blank" rel="noreferrer" href={f.link}>Source<ArrowUpRight/></a><time>{shortDate(f.date)}</time></div>
+          </article>)}
+        </section>}
         <PlanListings profile={profile} plans={plans}/>
         <Team profile={profile}/>
       </>}

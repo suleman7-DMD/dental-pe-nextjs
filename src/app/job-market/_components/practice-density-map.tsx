@@ -120,6 +120,7 @@ function OfficeMap({
   const landUseOn = contextLayer === 'landuse'
   const [strength, setStrength] = useState(0.5)
   const [showDots, setShowDots] = useState(true)
+  const [groupDots, setGroupDots] = useState(false)
   const [populationStatus, setPopulationStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [acsStatus, setAcsStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [visibleIds, setVisibleIds] = useState<string[]>([])
@@ -407,8 +408,8 @@ function OfficeMap({
 
   useEffect(() => {
     const source = mapRef.current?.getSource(SOURCE) as maplibregl.GeoJSONSource | undefined
-    if (source && ready) source.setClusterOptions({cluster:!catchmentOpen})
-  },[ready,catchmentOpen])
+    if (source && ready) source.setClusterOptions({cluster:groupDots && !catchmentOpen})
+  },[ready,catchmentOpen,groupDots])
 
   useEffect(() => {
     const map=mapRef.current
@@ -640,9 +641,11 @@ function OfficeMap({
           {layerOn && <label className="mt-3 flex items-center gap-3 text-xs text-[#52625A]">Layer strength
             <input aria-label="Layer strength" className="min-w-0 flex-1 accent-[#253C34]" type="range" min="15" max="85" step="5" value={Math.round(strength * 100)} onChange={e => setStrength(Number(e.target.value) / 100)} />
             <span className="w-8 text-right tabular-nums">{Math.round(strength * 100)}%</span></label>}
-          <p className="mt-3 text-xs leading-5 text-slate-600">Numbered circles group nearby offices. Zoom in to see individual locations. A dark pin with a number opens all offices at that point.</p>
+          <p className="mt-3 text-xs leading-5 text-slate-600">One dot per office. Zoom in or tap a shared pin to check individual suites.</p>
           <label className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-xl bg-[#F4F6F2] px-3 text-xs font-medium text-[#253C34]">Show practice dots
             <input type="checkbox" className="h-5 w-5 accent-[#253C34]" checked={showDots} onChange={e => setShowDots(e.target.checked)} /></label>
+          {showDots && !catchmentOpen && <label className="mt-1 flex min-h-11 items-center justify-between gap-3 rounded-xl bg-[#F4F6F2] px-3 text-xs font-medium text-[#253C34]">Group nearby dots into counts
+            <input type="checkbox" className="h-5 w-5 accent-[#253C34]" checked={groupDots} onChange={e => setGroupDots(e.target.checked)} /></label>}
           <div className="mt-3 space-y-1.5 text-[11px] leading-relaxed text-[#6B706A]">
             {shade && <p>Estimated residents per listed office across each ZIP. Gray means unavailable. A higher ratio can also reflect missing offices or commuters. Tap an area to see its numbers.</p>}
             {populationOn && <>

@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+
 import { Bookmark, ChartNoAxesColumn, CircleHelp, List, Map as MapIcon } from 'lucide-react'
 import { number } from '@/lib/directory/markets'
 
@@ -33,13 +35,13 @@ export function Navigation({view,saved,go,about}: {
 }) {
   return <header className="dir-header">
     <div className="dir-header-wrap">
-      <a href="/directory" aria-label="Chicagoland Dental home" className="dir-brand">
+      <Link href="/" aria-label="Chicagoland Dental home" className="dir-brand">
         <svg aria-hidden viewBox="0 0 42 46" width="34" height="38">
           <path fill="#006E66" d="M21 1a19 19 0 0 1 19 19c0 10.3-11.1 19.58-17.15 24.1a3.2 3.2 0 0 1-3.7 0C13.1 39.58 2 30.3 2 20A19 19 0 0 1 21 1Z"/>
           <path fill="#fff" d="m21 6 2.85 9.06 9.45-1.96-6.7 6.96 6.7 7.03-9.45-2.01L21 34.3l-2.85-9.22-9.45 2.01 6.7-7.03-6.7-6.96 9.45 1.96Z"/>
         </svg>
         <span>Chicagoland <b>Dental</b></span>
-      </a>
+      </Link>
       <nav aria-label="Directory navigation">
         {links.map(({id,label,icon:Icon}) => {
           const url=go(id)

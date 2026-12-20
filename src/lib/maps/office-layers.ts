@@ -54,7 +54,7 @@ export function toFeatures(rows:MapOffice[]):GeoJSON.FeatureCollection {
 
 export function dotRadius(boost:number,extra=0): ExpressionSpecification {
   const hover = ['case',['boolean',['feature-state','hover'],false],1.35,1]
-  const stops = [[7,4.2],[10,4.8],[12,5.5],[14,7],[17,9.5]]
+  const stops = [[7,1.65],[10,3.8],[12,5.5],[14,7],[17,9.5]]
   return ['interpolate',['linear'],['zoom'],...stops.flatMap(([z,r]) =>
     [z,['+',['*',r+boost,hover],extra]])] as unknown as ExpressionSpecification
 }
@@ -94,7 +94,7 @@ function badge(count:number) {
 }
 
 export function addOfficeLayers(map:MapLibre,rows:MapOffice[],text:boolean) {
-  map.addSource(SOURCE,{type:'geojson',data:toFeatures(rows),promoteId:'id',cluster:true,
+  map.addSource(SOURCE,{type:'geojson',data:toFeatures(rows),promoteId:'id',cluster:false,
     clusterRadius:52,clusterMaxZoom:CLUSTER_ZOOM,clusterMinPoints:2})
   map.on('styleimagemissing',({id}) => {
     if (!/^office-count-\d{1,5}$/.test(id) || map.hasImage(id)) return
@@ -105,14 +105,14 @@ export function addOfficeLayers(map:MapLibre,rows:MapOffice[],text:boolean) {
   map.addLayer({id:L.casing,type:'circle',source:SOURCE,filter:single,layout:{'circle-sort-key':['get','rank']},
     paint:{'circle-radius':dotRadius(0,3),'circle-color':'#193a50','circle-opacity':.2,'circle-blur':.22}})
   map.addLayer({id:L.dots,type:'circle',source:SOURCE,filter:single,layout:{'circle-sort-key':['get','rank']},
-    paint:{'circle-radius':dotRadius(0),'circle-color':STATUS_COLOR,'circle-stroke-color':'#fff','circle-stroke-width':1.65}})
+    paint:{'circle-radius':dotRadius(0),'circle-color':STATUS_COLOR,'circle-stroke-color':'#fff','circle-stroke-width':['interpolate',['linear'],['zoom'],7,.55,13,1.65]}})
   for (const id of [L.saved,L.selected]) {
     map.addLayer({id,type:'circle',source:SOURCE,filter:['in',['get','id'],['literal',[]]],
       paint:{'circle-radius':dotRadius(0,id===L.saved ? 3.5 : 6),'circle-color':'rgba(0,0,0,0)',
         'circle-stroke-color':id===L.saved ? '#de8200' : '#102e45','circle-stroke-width':2.5}})
   }
   map.addLayer({id:L.hit,type:'circle',source:SOURCE,filter:single,paint:{
-    'circle-radius':['interpolate',['linear'],['zoom'],8,11,14,17],'circle-opacity':0}})
+    'circle-radius':['interpolate',['linear'],['zoom'],8,4,14,17],'circle-opacity':0}})
   map.addLayer({id:L.count,type:'symbol',source:SOURCE,filter:['has','point_count'],
     layout:{'icon-image':['concat','office-count-',['to-string',['get','point_count']]],
       'icon-allow-overlap':true,'icon-ignore-placement':false,'icon-padding':0,

@@ -9,7 +9,10 @@ const { chromium, expect } = require('@playwright/test')
   for (const [label, viewport] of [['desktop', { width: 1500, height: 1050 }], ['mobile', { width: 390, height: 844 }]]) {
     const page = await browser.newPage({ viewport, hasTouch: label === 'mobile' })
     const errors = []; page.on('pageerror', e => errors.push(e.message))
-    const calls = []; page.on('response', r => { if (r.url().includes('/api/commute?')) calls.push(r.status()) })
+    const calls = []; page.on('response', r => { if (new URL(r.url()).pathname==='/api/commute') {
+      if (new URL(r.url()).search || r.request().method()!=='POST') errors.push('pin URL')
+      calls.push(r.status())
+    } })
     try {
       await page.goto(base + '/directory?tab=map&zip=60647', { waitUntil: 'domcontentloaded', timeout: 120000 })
       await expect(page.getByRole('button', {name:'Fit all dots'})).toBeEnabled({timeout:120000})

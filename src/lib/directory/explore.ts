@@ -45,7 +45,7 @@ export function officeCsv(offices: LiveOffice[], asOf: string, plans: PlanIndex 
     ['Office ID', 'Practice', 'Address', 'City', 'State', 'ZIP', 'Phone', 'Website', 'Evidence', 'Source dates',
       'Evidence links', 'Latitude', 'Longitude', 'Map precision', 'Directory date', 'Office link',
       'Practice notes with sources', 'Plan listings (confirm participation)', 'Policy conflict',
-      'Dentist names on one page', 'Team page scope', 'Team page date', 'Team page', 'Patient and career links'],
+      'Dentist names on one page', 'Team page scope', 'Team page date', 'Team page', 'Patient and career links', 'Office statements about specific products'],
     ...offices.map(p => {
       const dates = Object.entries(p.proof?.sources ?? {}).map(([source, date]) => SOURCE[source as EvidenceSource] + ' ' + date)
       const roster = p.profile?.roster
@@ -62,7 +62,8 @@ export function officeCsv(offices: LiveOffice[], asOf: string, plans: PlanIndex 
         p.latitude, p.longitude, geoLabel(p), asOf,
         (typeof window === 'undefined' ? '' : window.location.origin) + '/directory?office=' + encodeURIComponent(p.location_id || ''),
         notes?.join('\n'), listings.join('\n'), p.profile?.paymentConflict ? 'Conflicting plan entries hidden. Call office.' : '',
-        roster?.count, roster?.scope, roster?.date, safeWebsite(roster?.link), resources.join('\n')]
+        roster?.count, roster?.scope, roster?.date, safeWebsite(roster?.link), resources.join('\n'),
+        p.profile?.planStatements?.map(f => [f.product, f.status, f.text, f.date, safeWebsite(f.link)].join(' • ')).join('\n')]
     }),
   ])
 }

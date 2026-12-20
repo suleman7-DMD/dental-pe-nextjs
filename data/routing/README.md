@@ -1,6 +1,6 @@
 # Chicagoland road estimates
 
-The interactive directory uses MapLibre GL JS and the [OpenFreeMap](https://openfreemap.org/) street map. The two driving tools run against a separate Illinois road file on the application's own server. They need no map-service token. Pins are sent to the application's route handlers. The handlers do not write pin coordinates to a database or send them to a routing vendor in the default mode.
+The interactive directory uses MapLibre GL JS and the [OpenFreeMap](https://openfreemap.org/) street map. The driving tools run against a separate Illinois road file on the application's own server. They need no map-service token. Pins are sent to the application's route handlers. The handlers do not write pin coordinates to a database or send them to a routing vendor in the default mode.
 
 ## Source and license
 
@@ -12,7 +12,9 @@ The builder retains public, drivable streets in the regional part of Illinois. I
 
 Each edge has a traversal time based on the lower of its tagged speed limit and an assumed speed for that class of road. The assumptions include 19 mph for residential streets, 29 mph for secondary roads and 57 mph for motorways. Intersections add 16 seconds at a tagged traffic signal, 4 seconds at a stop and 2 seconds at a yield sign. Sharp turns can add another 3.5 to 7 seconds. These are static screening assumptions. **No live or rush-hour traffic forecast is included.** Changes to the weekday change the date. Both directions are calculated separately, so one-way streets and restricted turns can change the route.
 
-The commute tool uses A* to connect the two pins. The drive-area tool searches the same directed network outward for 15 minutes, then interpolates travel times up to 320 m from reachable streets on a 160 m grid. It draws 10- and 15-minute contours and counts mapped offices and estimated residents within them. Expressways allow travel but do not generate destinations. Travel in the reverse direction may differ.
+The opportunity finder sends a home ZIP, toll preference and the public office pins to `POST /api/commute-screen`. A population-weighted ZIP reference point stands in for home. One bounded Dijkstra search follows the directed roads outwards. Another runs over incoming edges, charging the original turns, stops and restrictions in the direction of travel. Both stop at 60 minutes. Results are returned in pin order. A null pair means no usable office snap. A null leg means a path within the horizon was unavailable. Filtering uses each direction separately and rounds up to whole minutes for display. Changing only the minute limits reuses the same travel times.
+
+The precise two-pin planner posts its pins to `/api/commute` and uses A* to connect them. The drive-area tool searches the same directed network outward for 15 minutes, then interpolates travel times up to 320 m from reachable streets on a 160 m grid. It draws 10- and 15-minute contours and counts mapped offices and estimated residents within them. Expressways allow travel but do not generate destinations. Travel in the reverse direction may differ.
 
 Use the results for comparing areas. Construction, missing access restrictions, incomplete toll tags, travel outside Illinois, traffic congestion and the short trip from a road to a front door can materially change the result. Grid interpolation can cross a small barrier. Check another source before relying on a route for navigation.
 

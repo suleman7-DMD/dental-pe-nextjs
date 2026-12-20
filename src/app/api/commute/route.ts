@@ -11,8 +11,19 @@ function getScope() {
     .then(raw => JSON.parse(raw).features[0].geometry as Area).catch(e => { scope = undefined; throw e })
   return scope
 }
-export async function GET(request: Request) {
-  const p = new URL(request.url).searchParams
+// Keep existing GET clients working. The interactive planner sends pins in
+// a request body so that a precise home location never appears in its URL.
+export function GET(request: Request) {
+  return routePins(new URL(request.url).searchParams)
+}
+
+export async function POST(request: Request) {
+  const body = await request.text()
+  if (body.length > 512) return Response.json({error:'Invalid pins.'}, {status:400})
+  return routePins(new URLSearchParams(body))
+}
+
+async function routePins(p: URLSearchParams) {
   const point = (prefix: string) => ({ lon: p.has(`${prefix}Lon`) ? Number(p.get(`${prefix}Lon`)) : NaN, lat: p.has(`${prefix}Lat`) ? Number(p.get(`${prefix}Lat`)) : NaN })
   const home = point('home'), work = point('work'), weekday = Number(p.get('weekday') ?? 2)
   if (!validNode(home) || !validNode(work) || !Number.isInteger(weekday) || weekday < 1 || weekday > 5)

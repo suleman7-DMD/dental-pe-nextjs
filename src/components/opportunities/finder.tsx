@@ -1,0 +1,272 @@
+'use client'
+
+import Link from 'next/link'
+
+import {Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react'
+import {useSearchParams} from 'next/navigation'
+import {Bookmark, BriefcaseBusiness, Check, KeyRound, Menu, RotateCw, Search, X} from 'lucide-react'
+import {useLiveDirectory} from '@/lib/hooks/use-live-directory'
+import {useShortlist, type Shortlist} from '@/lib/directory/shortlist'
+import {markets} from '@/lib/directory/markets'
+import type {DirectorySnapshot} from '@/lib/directory/live-directory'
+import {createIndex, recommend, type Preferences} from '@/lib/opportunities/recommend'
+import {defaultTheme, mapData, type Theme} from '@/lib/opportunities/colors'
+import {OfficeDetail} from '../directory/office-detail'
+import {About} from '../directory/live-summary'
+import {FinderContext, type Editor, type Sheet} from './context'
+import {useDrives, usePersonal, type Journal} from './hooks'
+import {PreferenceSheet, Tuning, editors} from './preferences'
+import {FitSummary} from './office'
+import {Results} from './results'
+import {RegionMap} from './region-map'
+import {ColorSheet} from './map-keys'
+import {CompareSheet, MethodSheet, MenuSheet, OfficeSheet, PinSheet, SavedSheet, SearchSheet} from './sheets'
+
+function Brand() {
+  return <Link href="/" className="of-brand" aria-label="Chicagoland Dental home">
+    <svg aria-hidden="true" width="35" height="40" viewBox="0 0 36 42" fill="none">
+      <path fill="currentColor" d="M18 0C8 0 .75 7.6.75 17.2c0 9.1 10.19 19.27 15.61 23.45 1 .76 2.27.76 3.28 0 5.42-4.18 15.61-14.35 15.61-23.45C35.25 7.6 28 0 18 0Z"/>
+      <path fill="white" d="M8.5 13.8C8.5 9.9 11 8 13.9 8c1.6 0 3 1 4.1 1s2.5-1 4.1-1c2.9 0 5.4 1.9 5.4 5.8 0 2.6-1.6 4.7-2.4 7.7-.9 3.4-1.5 6.4-3.3 6.4-2.3 0-1.4-8.4-3.8-8.4s-1.5 8.4-3.8 8.4c-1.8 0-2.4-3-3.3-6.4-.8-3-2.4-5.1-2.4-7.7Z"/>
+      <path stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" d="M11.7 14.3c.1-1.8 1-2.8 2.5-3"/>
+    </svg>
+    <span>Chicagoland <b>Dental</b></span>
+  </Link>
+}
+
+function Waiting({error,retry}: {error?:boolean;retry?:()=>void}) {
+  return <div className="directory-app finder">
+    <div className="of-header"><Brand/></div>
+    <section className="of-loading" role="status">{error ? <>
+      <h2>Directory unavailable</h2><p>Your saved work stays in this browser.</p>
+      <button className="of-primary" onClick={retry}><RotateCw size={16}/>Retry</button></> :
+      <><span/>Finding places to start…</>}</section>
+  </div>
+}
+
+type Changes = Record<string,string | null>
+function navigate(changes:Changes, layer?:string, replace=false) {
+  const url = new URL(location.href)
+  for (const [k,v] of Object.entries(changes)) {
+    if (v) url.searchParams.set(k,v)
+    else url.searchParams.delete(k)
+  }
+  if (layer && !replace) history.pushState({finderLayer:layer},'',url)
+  else history.replaceState(layer ? {finderLayer:layer} : null,'',url)
+}
+const clearOverlay = {sheet:null,office:null}
+function closeLayer(layer:string, changes:Changes) {
+  if (history.state?.finderLayer === layer) history.back()
+  else navigate(changes)
+}
+
+interface Props {
+  data:DirectorySnapshot
+  book:Shortlist
+  journal:Journal
+  retry:()=>void
+  stale:boolean
+  refreshing:boolean
+}
+function Ready({data,book,journal,retry,stale,refreshing}:Props) {
+  const params = useSearchParams()
+  const wide = params.get('map') === '1'
+  const office = params.get('office') || ''
+  const zip = params.get('area') || ''
+  const sheet = params.get('sheet') as Sheet | null
+  const editor = sheet && Object.hasOwn(editors,sheet) ? sheet as Editor : null
+  const [draft,edit] = useState<Preferences>()
+  const [notice,announce] = useState('')
+  const [hover,setHover] = useState('')
+  const [pins,setPins] = useState<string[]>([])
+  const [choice,color] = useState<Theme>()
+  const [target,setTarget] = useState({id:'',key:0})
+  const [resume,setResume] = useState(journal.value.recent)
+  const feed = useRef<HTMLElement>(null)
+  const layout = useRef<HTMLDivElement>(null)
+  const scroll = useRef(0)
+  const previous = useRef(zip)
+  const {value,store} = journal
+  const saved = value.prefs
+  const prefs = editor && draft ? draft : saved
+  const directory = useMemo(()=>createIndex({visible:data.visible,zips:data.zips,plans:data.plans},prefs.nearby),
+    [data.visible,data.zips,data.plans,prefs.nearby])
+  const index = useMemo(()=>({...directory,handled:new Set(Object.keys(book.stages)
+    .filter(id=>directory.byId.has(id) && book.stages[id]!=='interested'))}),[directory,book.stages])
+  const homes = prefs.home || editor === 'drive' ? prefs.homes : []
+  const screens = useDrives(index, homes, prefs.avoidTolls)
+  const times = screens[prefs.home]?.times
+  const search = useMemo(()=>recommend(index,prefs,times),[index,prefs,times])
+  const theme = (editor && draft ? undefined : choice) || defaultTheme(prefs)
+  const dots = useMemo(()=>mapData(theme,search,prefs), [theme,search,prefs])
+  const current = office && data.visible.find(o=>o.location_id===office) || undefined
+  const last = index.byId.get(resume)
+  const savedCount = book.ids.size + value.areas.length + value.searches.length
+  const area = current && search.byZip.get(current.zip || '')?.market ||
+    (current ? markets(data.zips,data.visible).find(m=>m.zip===current.zip) : undefined)
+  const notify=useCallback((text:string)=>announce(text),[])
+  useEffect(()=>{
+    if (!notice) return
+    const t=setTimeout(()=>announce(''),2700)
+    return ()=>clearTimeout(t)
+  },[notice])
+  useEffect(()=>{if (!editor) edit(undefined)},[editor])
+  const top = useCallback(()=>{
+    feed.current?.scrollTo({top:0,behavior:'instant'})
+    layout.current?.scrollTo({top:0,behavior:'instant'})
+  },[])
+  const show = useCallback((name: Sheet)=>{
+    announce('')
+    if (Object.hasOwn(editors,name)) edit(saved)
+    const fromMenu=sheet==='menu'
+    navigate({sheet:name,office:null},fromMenu && history.state?.finderLayer!=='sheet' ? undefined : 'sheet',fromMenu)
+  },[saved,sheet])
+  const close=useCallback(()=>closeLayer('sheet',{sheet:null}),[])
+  const open=useCallback((id:string)=>{
+    announce('')
+    setResume('')
+    store({recent:id})
+    const url = new URL(location.href)
+    if (url.searchParams.get('office')) {
+      url.searchParams.set('office',id)
+      history.replaceState({finderLayer:history.state?.finderLayer},'',url)
+    } else navigate({office:id},'office')
+  },[store])
+  const focus=useCallback((id:string)=>{
+    if (!index.byId.has(id) && data.visible.some(o=>o.location_id===id)) store({prefs:{...saved,nearby:true}})
+    setTarget(prev=>({key:prev.key+1,id}))
+    navigate({...clearOverlay,map:window.innerWidth<=800?'1':new URLSearchParams(location.search).get('map')})
+    top()
+  },[top,data.visible,index,saved,store])
+  const selectArea=useCallback((areaZip:string)=>{
+    setHover('')
+    setTarget(prev=>({key:prev.key+1,id:''}))
+    if (!areaZip) {
+      if (history.state?.finderLayer === 'area') history.back()
+      else navigate({area:null,map:null,...clearOverlay})
+      return
+    }
+    if (!index.byZip.has(areaZip) && data.zips.some(z=>z.zip===areaZip && z.nearby)) store({prefs:{...saved,nearby:true}})
+    store({lastArea:areaZip})
+    const changes={area:areaZip,map:null,...clearOverlay}
+    if (zip || sheet || office || wide) navigate(changes)
+    else navigate(changes,'area')
+    top()
+  },[index,data.zips,store,saved,zip,sheet,office,wide,top])
+  const click=useCallback((ids:string[])=>{
+    if (ids.length===1) open(ids[0])
+    else if (ids.length) {setPins(ids);show('pin')}
+  },[open,show])
+  function toggle() {
+    if (wide) closeLayer('map',{map:null})
+    else navigate({map:'1'},'map')
+  }
+  useEffect(()=>{
+    if (!zip && previous.current && scroll.current) {
+      const y=scroll.current
+      requestAnimationFrame(()=>{const el=window.innerWidth<=800 ? layout.current : feed.current;if (el) el.scrollTop=y})
+    }
+    previous.current=zip
+  },[zip])
+  const remember = (y:number) => {if (!zip && !wide && !editor) scroll.current=y}
+  const apply=useCallback((next:Preferences)=>{
+    announce('')
+    setResume('')
+    store({prefs:next})
+    color(undefined)
+    setHover('')
+    setTarget(prev=>({key:prev.key+1,id:''}))
+    edit(undefined)
+    if (sheet && !zip && !office && !wide && history.state?.finderLayer==='sheet') history.back()
+    else if (sheet || zip || office) navigate({...clearOverlay,area:null,map:null})
+    scroll.current=0
+    top()
+  },[store,sheet,zip,office,wide,top])
+  function saveArea(id:string) {
+    const active=value.areas.includes(id)
+    store({areas:active?value.areas.filter(a=>a!==id):[id,...value.areas]})
+    notify(active?'Area removed':(index.byZip.get(id)?.name || id)+' saved')
+  }
+  useEffect(()=>{
+    const listener=(e:KeyboardEvent)=>{
+      if (document.querySelector('dialog[open]')) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') {
+        e.preventDefault();show('search')
+      }
+      if (e.key==='Escape') {
+        if (wide) closeLayer('map',{map:null})
+        else if (zip) selectArea('')
+      }
+    }
+    window.addEventListener('keydown',listener)
+    return ()=>window.removeEventListener('keydown',listener)
+  },[show,wide,zip,selectArea])
+  const date=data.edition?.asOf || ''
+  const isJob=prefs.goal==='job'
+  return <FinderContext.Provider value={{index,search,prefs,journal,book,screens,date,selectArea,open,show,close,top,focus,
+    setHover,hover,apply,saveArea,notify}}>
+    <div className="directory-app finder finder-ready" data-wide={wide} data-edition={data.edition?.revision}>
+      <header className="of-header"><Brand/>
+        <button type="button" className="of-search" aria-label="Search practices and areas" onClick={()=>show('search')}>
+          <Search size={18}/><span>Search practices, cities or ZIPs</span><kbd>⌘ K</kbd></button>
+        <div className="of-header-actions">
+          <button className="of-saved-button" onClick={()=>show('saved')}><Bookmark size={18}/>Saved{!!savedCount && <b>{savedCount}</b>}</button>
+          <button className="of-menu-button" onClick={()=>show('menu')} aria-label="More tools"><Menu size={21}/></button>
+        </div>
+      </header>
+      {(stale || book.failed || journal.failed) && <div className="dir-alert" role="alert">
+        {stale && <>Refresh unavailable. Showing the last successful load. <button className="of-link" onClick={retry}>Retry</button></>}
+        {(book.failed || journal.failed) && <>Browser storage unavailable. Changes may disappear after reload.</>}
+      </div>}
+      <section className="of-toolbar" aria-label="Your search">
+        <div className="of-goal" role="group" aria-label="Your goal">
+          <button type="button" aria-pressed={isJob} onClick={()=>{if (!isJob) apply({...prefs,goal:'job'})}}><BriefcaseBusiness size={17}/>Find a job</button>
+          <button type="button" aria-pressed={!isJob} onClick={()=>{if (isJob) apply({...prefs,goal:'scout'})}}><KeyRound size={17}/>Scout ownership</button>
+        </div>
+        <Tuning/>
+        <button className="of-link of-compare-link" onClick={()=>show('compare')}>Compare areas</button>
+      </section>
+      <main className="of-layout" ref={layout} onScroll={e=>{if (window.innerWidth<=800) remember(e.currentTarget.scrollTop)}}>
+        <section ref={feed} aria-label="Recommendations" className="of-feed" onScroll={e=>{if (window.innerWidth>800) remember(e.currentTarget.scrollTop)}}>
+          {last && !zip && <div className="of-returning">
+            <button onClick={()=>open(last.id)}>Resume · <strong>{last.name}</strong></button>
+            <button onClick={()=>setResume('')} aria-label="Dismiss last visit"><X size={15}/></button>
+          </div>}
+          <Results zip={zip}/>
+        </section>
+        <RegionMap theme={theme} data={dots} zip={zip} wide={wide} toggle={toggle} click={click}
+          selection={office} focusId={target.id} focusKey={target.key}/>
+      </main>
+      {!!notice && !office && !sheet && <div className="of-toast" role="status"><Check size={18}/><span>{notice}</span>
+        <button onClick={()=>{announce('');show('saved')}}>View saved</button>
+        <button aria-label="Dismiss" onClick={()=>announce('')}><X size={15}/></button></div>}
+      <>
+        {editor && <PreferenceSheet key={editor} editor={editor} p={prefs} change={edit} drives={screens}/>}
+        {sheet==='search' && <SearchSheet/>}
+        {sheet==='saved' && <SavedSheet offices={data.visible}/>}
+        {sheet==='method' && <MethodSheet/>}
+        {sheet==='pin' && <PinSheet ids={pins}/>}
+        {sheet==='menu' && <MenuSheet/>}
+        {sheet==='list' && <OfficeSheet/>}
+        {sheet==='compare' && <CompareSheet zip={zip}/>}
+        {sheet==='colors' && <ColorSheet theme={theme} data={dots} choose={color}/>}
+        {sheet==='about' && <About data={data} close={close} review={()=>location.assign('/directory?tab=review')} refresh={retry} refreshing={refreshing}/>}
+      </>
+      {office && <OfficeDetail key={office} office={current} offices={data.visible} plans={data.plans || {}} market={area} book={book}
+        open={open} close={()=>closeLayer('office',{office:null})} map={o=>focus(o.location_id!)} area={selectArea}
+        summary={index.byId.has(office) ? <FitSummary row={index.byId.get(office)!}/> : undefined}/>}
+    </div>
+  </FinderContext.Provider>
+}
+
+function Finder() {
+  const live=useLiveDirectory(true)
+  const book=useShortlist()
+  const journal=usePersonal()
+  const retry=()=>void live.refetch()
+  if (!live.data || !journal.loaded) return <Waiting error={live.isError || live.stale} retry={retry}/>
+  return <Ready data={live.data} book={book} journal={journal} retry={retry} stale={live.stale} refreshing={live.isFetching}/>
+}
+
+export function OpportunityFinder() {
+  return <Suspense fallback={<Waiting/>}><Finder/></Suspense>
+}

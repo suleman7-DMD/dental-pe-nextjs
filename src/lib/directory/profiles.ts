@@ -42,7 +42,16 @@ export type PlanIndex = Record<string, Plan>
 export type Listing = {ref:string; page?:number; checked?:string}
 export type Roster = { count:number; link:string; scope:Scope; date:string }
 export type PatientLinks = { date:string; links:Partial<Record<Resource,string>> }
+export interface PlanStatement {
+  product: string
+  scope: 'office'
+  status: 'in_network' | 'out_of_network'
+  link: string
+  date: string
+  text: string
+}
 export interface Profile {
+  planStatements?: PlanStatement[]
   listings?: Listing[]
   dentists?: string[]
   resources?: PatientLinks
@@ -51,14 +60,24 @@ export interface Profile {
   paymentConflict?: boolean
 }
 
+// In older editions a solo tag could apply to just one treatment. Keep
+// team evidence consistent across the finder, directory and drive areas.
+export function explicitSolo(n: ProfileNote) {
+  return n.kind==='team' && n.scope==='office' && n.tags.includes('solo') &&
+    /\b(?:solo (?:practice|office|dentist|practitioner)|(?:single|one)[- ]dentist (?:office|practice))\b/i.test(n.text)
+}
+
 /** Shared evidence flags for search, drive areas and saved comparisons. */
 export function profileSignals(profile?: Profile) {
   const signals = new Map<string,Scope>()
   const add = (id:string, scope:Scope = 'office') => signals.set(id,scope)
   if (profile?.notes?.length) add('notes')
+  if (profile?.planStatements?.length) add('payment')
   for (const n of profile?.notes ?? []) {
     if (n.kind === 'payment' || n.kind === 'history') add(n.kind,n.scope)
     for (const t of n.tags) {
+      if (t === 'solo' && !explicitSolo(n)) continue
+      if (t === 'affiliation' && n.tags.some(tag => ['fqhc','fqhc_look_alike','community_clinic'].includes(tag)) && !n.tags.includes('dso')) continue
       add(t,n.scope)
       if (['medicaid','kids_medicaid','adult_medicaid'].includes(t)) add('medicaid_mentioned',n.scope)
     }
@@ -134,7 +153,25 @@ export function activeProfile(input: Profile | undefined, plans: PlanIndex, toda
   const profile: Profile = {}
   const notes = input.notes?.flatMap(n => publicNote(n,today,website)) ?? []
   if (notes.length) profile.notes = notes
-  const policy = new Set(notes.find(n => n.kind === 'payment')?.tags)
+  const policy = new Set(notes.filter(n => n.kind === 'payment').flatMap(n => n.tags))
+  const known = new Map(Object.values(plans).map(p => [p.product,p]))
+  const byProduct = new Map<string, PlanStatement>()
+  const hidden = new Set<string>()
+  for (const item of Array.isArray(input.planStatements) ? input.planStatements : []) {
+    if (!item || item.scope !== 'office' || !known.has(item.product) ||
+      !['in_network','out_of_network'].includes(item.status) || !publicLink(item.link) ||
+      !recent(item.date,today,120) || typeof item.text !== 'string' || !item.text.trim() ||
+      item.text.length > 360 || /https?:\/\/|[<>@]/i.test(item.text)) continue
+    const {product,status,link,date,text} = item
+    const other = byProduct.get(product)
+    if ((other && other.status !== status) || (status === 'in_network' && conflicts(policy,known.get(product)!))) {
+      hidden.add(product)
+      profile.paymentConflict = true
+    }
+    if (!other || other.date < date) byProduct.set(product,{product,scope:'office',status,link,date,text})
+  }
+  const assertions = [...byProduct.values()].filter(p => !hidden.has(p.product))
+  if (assertions.length) profile.planStatements = assertions
   const products = new Set<string>()
   const listings: Listing[] = []
   let directory = false
@@ -149,7 +186,7 @@ export function activeProfile(input: Profile | undefined, plans: PlanIndex, toda
     }
     products.add(plan.product)
     if (plan.kind === 'network') directory = true
-    if (conflicts(policy,plan)) profile.paymentConflict = true
+    if (conflicts(policy,plan) || hidden.has(plan.product) || byProduct.get(plan.product)?.status === 'out_of_network') profile.paymentConflict = true
     else listings.push(plan.kind === 'children' ? {ref,checked} : page ? {ref,page} : {ref})
   }
   if (listings.length) profile.listings = listings

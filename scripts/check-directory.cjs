@@ -20,7 +20,7 @@ async function check(browser, base, width) {
     }))).toBe(true)
   try {
     const snapshot = page.waitForResponse(r=>new URL(r.url()).pathname==='/api/directory-live' && r.status()===200)
-    await page.goto(base+'/',{waitUntil:'domcontentloaded'})
+    await page.goto(base+'/directory',{waitUntil:'domcontentloaded'})
     const {edition,zips,visible} = await (await snapshot).json()
     expect(edition.revision).toMatch(/^[a-f0-9]{64}$/)
     expect(zips.length).toBeGreaterThan(250)
