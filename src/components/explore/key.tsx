@@ -6,6 +6,7 @@ import {number} from '@/lib/directory/markets'
 import {categories,lenses,matrices,palette,ramps,shades,type AdMap,type Bin,type Inventory,type Lens,type Reference,type Shade,type Traits} from '@/lib/explore/model'
 import type {Skin} from '@/lib/explore/paint'
 import {useFinder} from '../opportunities/context'
+import {isLayer,layers} from '@/lib/explore/layers'
 import {flowColors,stops} from '@/lib/explore/field'
 import {bubbleLabels,type Bubble} from '@/lib/explore/annotations'
 import {areaOptions,availableTraits,filterCount,quick,toggle as toggleItem,type Filters,type Quick} from '@/lib/explore/filters'
@@ -69,6 +70,11 @@ const descriptions:Record<Lens,string>={
 }
 function Scale({shade,bench,day,mini=false}:{shade:Shade;bench:Reference;day:boolean;mini?:boolean}) {
   if(shade==='none')return null
+  if(isLayer(shade))return <div className="xp-ramp">
+    <span style={{background:'linear-gradient(90deg,'+layers[shade].colors.join(',')+')'}}/>
+    <div>{layers[shade].labels.map(s=><span key={s}>{s}</span>)}</div>
+    {!mini&&<small>{shade==='localWork'?'2024 primary jobs here ÷ jobs held by residents. Census LODES. ':''}Overlapping three-mile areas. Color is smoothed. Use the 3 mi guide for point estimates.</small>}
+  </div>
   if(shade==='flow')return <div className="xp-ramp xp-flow">
     <span style={{background:'linear-gradient(90deg,'+flowColors(day).join(',')+')'}}/>
     <div><span>900</span><span>2,100</span><span>4,700+</span></div>
@@ -89,7 +95,7 @@ function Scale({shade,bench,day,mini=false}:{shade:Shade;bench:Reference;day:boo
     {!mini&&shade==='heat' && <small>Highlighted office concentration at this zoom.</small>}
   </div>
 }
-function Distribution({inventory,day,current}:{inventory:Inventory;day:boolean;current?:string}) {
+function Distribution({inventory,day,current,at}:{inventory:Inventory;day:boolean;current?:string;at?:number|null}) {
   const colors=flowColors(day)
   const buckets=Array.from({length:30},()=>0)
   function position(value:number) {
@@ -104,18 +110,18 @@ function Distribution({inventory,day,current}:{inventory:Inventory;day:boolean;c
     buckets[i]++
   }
   const max=Math.max(1,...buckets)
-  const mark=current&&inventory.byZip.get(current)?.region.radius?.ratio
+  const mark=at===undefined?(current&&inventory.byZip.get(current)?.region.radius?.ratio):at
   if(max===1)return null
   return <div className="xp-distribution" aria-hidden="true" title={'Four-mile ratios around '+buckets.reduce((a,b)=>a+b,0)+' comparable ZIP centers. Taller bars mean more areas.'}>
     {buckets.map((n,i)=><i key={i} title={n+' comparable '+(n===1?'area':'areas')} style={{height:n?Math.max(3,n/max*100)+'%':0,background:colors[Math.round(i/(buckets.length-1)*(colors.length-1))]}}/>)}
     {!!mark&&<b style={{left:position(mark)+'%'}}/>}
   </div>
 }
-export function MiniLegend({skin,inventory,bench,open,current}:{skin:Skin;inventory:Inventory;bench:Reference;open:()=>void;current?:string}) {
+export function MiniLegend({skin,inventory,bench,open,current,at}:{skin:Skin;inventory:Inventory;bench:Reference;open:()=>void;current?:string;at?:number|null}) {
   const {shade,lens,day,bubbles}=skin
   return <button className="xp-mini xp-glass" onClick={open} aria-label="Show map legend">
     <div><strong>{shade==='none'?lenses[lens].title:shades[shade]}</strong><Info size={14}/></div>
-    {shade==='flow'&&lens!=='ownership'&&<Distribution inventory={inventory} day={day} current={current}/>}
+    {shade==='flow'&&lens!=='ownership'&&<Distribution inventory={inventory} day={day} current={current} at={at}/>}
     <Scale shade={shade} bench={bench} day={day} mini/>
     {bubbles!=='none'&&<span className="xp-bubble-key">Circles · {bubbleLabels[bubbles]}</span>}
     {lens!=='overview'||inventory.chosen?<MiniKey data={inventory} lens={lens}/>:<span className="xp-dot-note"><i/>One dot per office</span>}
@@ -142,7 +148,7 @@ export function Legend({skin,inventory,bench,change,active,select,traits,pair,to
       {lens==='compare' && <SelectTraits traits={traits} pair={pair}/>}
       {lens==='hiring' && !jobNote && <div className="xp-latest">
         <button className="xp-link" onClick={()=>jobView(true)}>Daily Job Checks <ChevronRight size={14}/></button>
-        <p>{ads.size} offices with current ads · {gradOffices} welcome new grads across colors.</p>
+        <p>{ads.size} offices with checked ads · {gradOffices} welcome new grads across colors.</p>
       </div>}
       <div className="xp-subhead"><b>{lenses[lens].title}</b><small>{count} mapped</small></div>
       <Bands bins={bins} total={dots.length} counts={inventory.available}/>

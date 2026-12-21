@@ -1,3 +1,4 @@
+import type { RoadPair } from './commute'
 import type { LiveOffice } from '@/lib/directory/live-directory'
 import { mapRoster, mapState } from './directory-map'
 import { getOfficeCoordinates } from '@/lib/utils/directory-visibility'
@@ -7,6 +8,22 @@ export type Area = GeoJSON.Polygon | GeoJSON.MultiPolygon
 export type Contour = GeoJSON.Feature<Area, { contour: number }>
 export type CatchmentNode = { name: string; lon: number; lat: number }
 export type CatchmentGeometry = { type: 'FeatureCollection'; features: Contour[]; generatedAt: string; source?: 'osm' | 'mapbox'; roadDate?: string; snapMeters?: number }
+export const intervals=[5,10,15,20] as const
+export type DriveMinutes=typeof intervals[number]
+export type Direction='from'|'to'|'both'
+export type RoadAreas=CatchmentGeometry & {
+  pairs?:RoadPair[];blocks?:string
+  to:Pick<CatchmentGeometry,'type'|'features'>
+  both:Pick<CatchmentGeometry,'type'|'features'>
+}
+export function validRoadAreas(value:unknown):value is RoadAreas {
+  const a=value as RoadAreas
+  if(a?.source!=='osm'||!Number.isFinite(a.snapMeters)||!a.roadDate)return false
+  return [a,a.to,a.both].every(d=>validContours(d)&&d.features.length===intervals.length&&
+    intervals.every(m=>d.features.some(f=>f.properties?.contour===m&&
+      (f.geometry?.type==='Polygon'||f.geometry?.type==='MultiPolygon')&&
+      areaBounds(f.geometry).every(v=>Number.isFinite(v)&&Math.abs(v)<=100))))
+}
 export type Anchor = [lon: number, lat: number, tract: number, population: number, housing: number, tracked: number]
 export interface DemandTract {
   id: string; name: string; county: string
@@ -87,12 +104,18 @@ export function summarizeDemand(area: Area, data: DemandDataset) {
     const w = weights.get(i) ?? [0, 0, 0]
     w[0] += pop; w[1] += housing; w[2] += tracked ? pop : 0; weights.set(i, w)
   }
+  return summarizeWeights(data.tracts, weights, blockCount)
+}
+
+/** Aggregate once per tract so the sampling margin isn't treated as
+ * independent for every block. Third weight is covered block population. */
+export function summarizeWeights(tracts: DemandTract[], weights: Map<number, [number, number, number]>, blockCount: number) {
   let population = 0, households = 0, under18 = 0, agePop = 0, over65 = 0, seniorPop = 0
   let adults = 0, graduates = 0, houses = 0, newHouses = 0, occupied = 0, owners = 0
   let trackedPop = 0, popVariance = 0, popMissing = 0, hhMissing = 0, incomeHouseholds = 0
   const bins = Array<number>(16).fill(0)
   for (const [i, [pop, hu, covered]] of weights) {
-    const t = data.tracts[i]
+    const t = tracts[i]
     const pw = t.blockPopulation > 0 ? pop / t.blockPopulation : 0
     const hw = t.blockHousing > 0 ? hu / t.blockHousing : 0
     if (t.population === null && pop > 0) popMissing++

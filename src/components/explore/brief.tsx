@@ -1,7 +1,7 @@
 'use client'
 
-import {useState} from 'react'
-import {ArrowRight,ArrowUpRight,BriefcaseBusiness,Building2,ChevronDown,ChevronRight,KeyRound,MapPin,MoveRight,ScanLine,TrendingUp,Waypoints,X} from 'lucide-react'
+import {useState,type ReactNode} from 'react'
+import {ArrowRight,ArrowUpRight,BriefcaseBusiness,Building2,Compass,ChevronDown,ChevronRight,KeyRound,MapPin,MoveRight,ScanLine,TrendingUp,Waypoints,X} from 'lucide-react'
 import {number} from '@/lib/directory/markets'
 import {compact,equity,qty,shortName,storyLabels,type Kind,type Story,type overview} from '@/lib/explore/insights'
 import {lenses,type AdMap,type Dot,type Inventory,type Lens,type Point} from '@/lib/explore/model'
@@ -18,7 +18,8 @@ const meanings={buy:'Offices that mention a path to equity. Check the terms befo
 const icons={buy:KeyRound,work:BriefcaseBusiness,cluster:Building2,space:TrendingUp,shift:Waypoints,mix:ScanLine}
 type Totals=ReturnType<typeof overview>
 
-export function Brief({totals:t,inventory:data,lens,jobNote,discover,clear,choose,filtering,ads,visible,list,shift}:{
+export function Brief({totals:t,inventory:data,lens,jobNote,discover,clear,choose,filtering,ads,visible,list,shift,personal}:{
+  personal:ReactNode
   totals:Totals;inventory:Inventory;lens:Lens;jobNote:string;discover:(kind?:Kind)=>void;clear:()=>void;choose:(k:Lens)=>void;filtering:boolean
   ads:AdMap;visible:Dot[];list:(dots:Dot[])=>void;shift:(bounds?:Point[])=>void
 }) {
@@ -41,7 +42,9 @@ export function Brief({totals:t,inventory:data,lens,jobNote,discover,clear,choos
       </button>
       <div className="xp-brief-nav">
         <button onClick={()=>shift()}>All Chicagoland</button>{jump}
+        <button className="xp-local-tour" aria-label="Explore highlights" title="Explore highlights" onClick={()=>discover()}><Compass size={15}/></button>
       </div>
+      {personal}
       {narrowed&&<button className="xp-link" onClick={clear}><X size={13}/>Clear filters</button>}
     </section>
   }
@@ -71,10 +74,11 @@ export function Brief({totals:t,inventory:data,lens,jobNote,discover,clear,choos
     <div className="xp-brief-nav">
       <button className="xp-brief-next" onClick={()=>discover()}><span>Explore highlights</span><ArrowRight size={15}/></button>{jump}
     </div>
+    {personal}
   </section>
 }
-export function Discover({all,initial,visit,close,jobNote}:{
-  all:Story[];initial:Kind;visit:(r:Region)=>void;close:()=>void;jobNote:string
+export function Discover({all,initial,visit,close,jobNote,local}:{
+  local:()=>void;all:Story[];initial:Kind;visit:(r:Region)=>void;close:()=>void;jobNote:string
 }) {
   const [kind,pick]=useState<Kind>(initial)
   const {jobView}=useFinder()
@@ -82,7 +86,8 @@ export function Discover({all,initial,visit,close,jobNote}:{
   const Icon=icons[kind]
   return <section className="xp-key xp-discovery xp-glass" aria-label="Market highlights">
     <div className="xp-head">
-      <div className="xp-panel-name"><Waypoints size={17}/><strong>Market highlights</strong></div>
+      <div className="xp-panel-name"><Waypoints size={17}/><strong>ZIP highlights</strong></div>
+      <button className="xp-link" onClick={local}>Market tours<ArrowUpRight size={13}/></button>
       <button className="xp-icon" aria-label="Close highlights" onClick={close}><X size={17}/></button>
     </div>
     <div className="xp-key-body">
@@ -105,8 +110,8 @@ export function Discover({all,initial,visit,close,jobNote}:{
 export function GuidePrompt({open,preview}:{open:()=>void;preview?:Story}) {
   return <button className="xp-guide-prompt xp-glass" onClick={open} aria-label="Area guide" aria-expanded="false">
     <i><MapPin size={18}/></i>
-    <span><strong>Area guide</strong><small>Hover to explore · Click to pin</small>
-      <b>{preview?'Tap here or hold a ZIP':'Hold a ZIP to explore'}</b></span>
+    <span><strong>Area guide</strong><small>Hover a point · Click to pin</small>
+      <b>{preview?'Hold any map point':'Hold a point to explore'}</b></span>
     <MoveRight size={16}/>
   </button>
 }

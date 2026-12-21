@@ -19,10 +19,13 @@ export function frame(camera:Camera,size:Size) {
 }
 export function slide(camera:Camera,from:Point,to:Point,zoom:number,size:Size):Camera {
   const f=frame(camera,size)
-  const z=clamp(zoom,6.7,17.8)
+  const z=clamp(zoom,5.35,17.8)
   const [x,y]=world(f.point(from))
   const p=coordinates([x+(size.width/2-to[0])/scale(z),y+(size.height/2-to[1])/scale(z)])
-  return {zoom:z,center:[clamp(p[0],-89.1,-87.28),clamp(p[1],40.95,42.7)]}
+  // On phones the map's useful center can be high above the bottom sheet.
+  // Allow for that offset at low zoom without losing regional pan limits.
+  const pad=size.width<=800?Math.max(0,size.height*.36*270/scale(z)-.12):0
+  return {zoom:z,center:[clamp(p[0],-89.1,-87.28),clamp(p[1],40.95-pad,42.7)]}
 }
 export const midpoint=(a:Point,b:Point):Point=>[(a[0]+b[0])/2,(a[1]+b[1])/2]
 export function visibleBox(size:Size,drive=false,compact=false,focus=false):Box {
@@ -38,6 +41,14 @@ export function visibleBox(size:Size,drive=false,compact=false,focus=false):Box 
   if(focus||drive)return {left:drive?85:46,top:drive?116:56,right:w-(w<=1035?327:377),bottom:Math.max(h-(drive?126:104),160)}
   return {left:Math.max(60,Math.min(255,w*.18)),top:25,right:w-Math.max(75,Math.min(255,w*.18)),bottom:Math.max(h-84,140)}
 }
+export function tourBox(size:Size):Box {
+  const {width:w,height:h}=size
+  if(w<=800 && !(w>=600&&h<465))return {
+    left:29,top:h<870?72:41,right:w-(h<840?29:71),bottom:Math.max(135,h*.42-(h<535?99:109)),
+  }
+  const b=visibleBox(size,false,false,true)
+  return {left:b.left+21,right:b.right-33,top:b.top+40,bottom:b.bottom-20}
+}
 export function fit(points:Point[],size:Size,box:Box,maxZoom=15):Camera {
   if(!points.length) return {center:[-87.97,41.84],zoom:8}
   let x=1,y=1,X=0,Y=0
@@ -46,11 +57,12 @@ export function fit(points:Point[],size:Size,box:Box,maxZoom=15):Camera {
     x=Math.min(x,u);y=Math.min(y,v);X=Math.max(X,u);Y=Math.max(Y,v)
   }
   const ratio=Math.min(Math.max(80,box.right-box.left)/(X-x),Math.max(50,box.bottom-box.top)/(Y-y))
-  const zoom=clamp(Math.log2(ratio/512),6.7,maxZoom)
+  const zoom=clamp(Math.log2(ratio/512),5.35,maxZoom)
   return slide({center:coordinates([(x+X)/2,(y+Y)/2]),zoom},[size.width/2,size.height/2],[(box.left+box.right)/2,(box.top+box.bottom)/2],zoom,size)
 }
 export type PreparedDot={dot:Dot;pos:Point;order:number;total:number}
-export type Pin={dot:Dot;x:number;y:number;origin?:Point}
+export type Hub={x:number;y:number;radius:number;count:number;point:Point}
+export type Pin={dot:Dot;x:number;y:number;origin?:Point;hub?:Hub}
 // Camera bookmarks only. They never partition offices or define a market.
 export const bookmarks:{
   label:string;bounds:[Point,Point]
@@ -85,19 +97,73 @@ export function prepare(dots:Dot[]):PreparedDot[] {
 export function visiblePins(items:PreparedDot[],view:Camera,size:Size):Pin[] {
   const f=frame(view,size)
   const pins:Pin[]=[]
-  for(const {dot,pos,total,order} of items) {
+  const stacks=new Map<string,Pin[]>()
+  for(const {dot,pos,total} of items) {
     const [x,y]=f.project(pos)
-    if(x< -60 || y< -60 || x>size.width+60 || y>size.height+60) continue
-    if(total===1 || view.zoom<13) pins.push({dot,x,y})
-    else {
-      const angle=2*Math.PI*order/total
-      const radius=Math.max(10,total*3.2)
-      pins.push({dot,x:x+radius*Math.cos(angle),y:y+radius*Math.sin(angle),origin:[x,y]})
+    if(x< -80 || y< -80 || x>size.width+80 || y>size.height+80)continue
+    const pin:Pin={dot,x,y}
+    pins.push(pin)
+    if(total<2||view.zoom<13)continue
+    const id=dot.point.join(',')
+    if(!stacks.has(id))stacks.set(id,[])
+    stacks.get(id)!.push(pin)
+  }
+  if(!stacks.size)return pins
+  const circles:Hub[]=[]
+  function arrange(x:number,y:number,r:number) {
+    const free=(u:number,v:number)=>circles.every(h=>(h.x-u)**2+(h.y-v)**2>=(h.radius+r+4)**2)
+    if(free(x,y))return [x,y]
+    for(let delta=12;delta<=180;delta+=9)for(let k=0;k<16;k++) {
+      const u=x+delta*Math.cos(Math.PI*k/8),v=y+delta*Math.sin(Math.PI*k/8)
+      if(u<r||v<r||u>size.width-r||v>size.height-r)continue
+      if(free(u,v))return [u,v]
     }
+    return [x,y]
+  }
+  // A compact ring for one shared pin, with a selectable center for opening
+  // the full list. Keep true coordinates on every dot for metrics and routes.
+  for(const batch of [...stacks.values()].sort((a,b)=>b.length-a.length)) {
+    const point:Point=[batch[0].x,batch[0].y]
+    const count=batch.length
+    const tracks:{radius:number;n:number}[]=[]
+    for(let i=0;i<count;) {
+      const radius=count<5?11:23+tracks.length*17
+      const n=Math.min(count-i,Math.floor(radius*2*Math.PI/15))
+      tracks.push({radius,n})
+      i+=n
+    }
+    // Distribute stragglers over both rings instead of isolating a single dot.
+    if(tracks.length>1) {
+      const last=tracks.at(-1)!,prev=tracks.at(-2)!
+      const shift=Math.max(0,Math.floor((prev.n-last.n)/2))
+      last.n+=shift;prev.n-=shift
+    }
+    const radius=tracks.at(-1)!.radius+9
+    const [x,y]=arrange(...point,radius)
+    const hub={x,y,point,radius,count}
+    circles.push(hub)
+    let i=0
+    for(const t of tracks)for(let j=0;j<t.n;j++) {
+      const pin=batch[i++],theta=2*Math.PI*j/t.n-Math.PI/2
+      pin.origin=point
+      pin.hub=hub
+      pin.x=x+t.radius*Math.cos(theta)
+      pin.y=y+t.radius*Math.sin(theta)
+    }
+  }
+  for(const p of pins) {
+    if(p.hub)continue
+    const [x,y]=arrange(p.x,p.y,6)
+    if(x===p.x&&y===p.y)continue
+    p.origin=[p.x,p.y]
+    p.x=x;p.y=y
+    circles.push({x,y,point:p.origin,radius:6,count:1})
   }
   return pins
 }
 export function hit(pins:Pin[],[u,v]:Point,radius:number) {
+  const group=pins.find(p=>p.hub&&p.hub.count>=5&&Math.hypot(p.hub.x-u,p.hub.y-v)<=11)?.hub
+  if(group)return pins.filter(p=>p.hub===group)
   const found:{pin:Pin;distance:number}[]=[]
   for(const pin of pins) {
     if(Math.abs(pin.x-u)>radius || Math.abs(pin.y-v)>radius) continue

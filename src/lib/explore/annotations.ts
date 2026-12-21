@@ -19,7 +19,7 @@ export function placeStories(items:Story[],view:Camera,size:Size,pins:Pin[]):Ann
   const [chiX,chiY]=f.screen([-87.627,41.883])
   const limit=width<960?2:height<560?3:4
   const list:Annotation[]=[]
-  if(width<=800||height<410 ||view.zoom>10.9)return list
+  if(width<=800||height<410 ||view.zoom>=10.65)return list
   for(const story of items) {
     if(list.length>=limit)break
     const anchor=center(story.area.zip)
@@ -35,7 +35,7 @@ export function placeStories(items:Story[],view:Camera,size:Size,pins:Pin[]):Ann
       for(let shift=74;shift<=Math.min(width*.32,465);shift+=20) {
         const x=px+d*shift-(left?cardWidth:0)
         if(x<16 || x+cardWidth>width-20)continue
-        const top=x<283?201:x+cardWidth>width-283?146:72
+        const top=x<283?251:x+cardWidth>width-283?146:72
         const end=height-(x<259?(width<=975?265:202):91)-cardHeight
         if(end<top)continue
         const y=clamp(py+lift-cardHeight/2,top,end)

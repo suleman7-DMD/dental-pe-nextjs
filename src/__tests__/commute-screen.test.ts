@@ -31,6 +31,20 @@ describe('two-direction ZIP commute', () => {
     const data = await response.json()
     expect(data.pairs).toHaveLength(2)
     expect(data.pairs[0][0]).toBe(0)
+    const custom = {home:[-87.65,41.88],avoidTolls:true,points:[[-87.625,41.882],[-87.68,41.96]]}
+    const personal = await call(custom)
+    expect(personal.status).toBe(200)
+    expect(personal.headers.get('Cache-Control')).toContain('private, no-store')
+    const result = await personal.json()
+    expect(result).not.toHaveProperty('home')
+    for(const [i,[lon,lat]] of custom.points.entries()) {
+      const {morning,evening}=await localCommute({lon:custom.home[0],lat:custom.home[1]},{lon,lat},true)
+      expect(result.pairs[i]).toEqual([Math.ceil(morning.seconds),Math.ceil(evening.seconds),morning.snapMeters])
+    }
+    expect((await call({...custom,zip:'60540'})).status).toBe(400)
+    for(const home of [[-87.65,40.1],[-88.79,41.16],['-87.65',41.88],[-87.65],null]) {
+      expect((await call({...custom,home})).status).toBe(400)
+    }
     expect((await call({...valid, zip:'90210'})).status).toBe(400)
     expect((await call({...valid, points:[[0,12]]})).status).toBe(400)
     expect((await call({...valid, points:'x'})).status).toBe(400)

@@ -4,6 +4,7 @@ import {pointTest,type Area} from '../maps/catchment'
 import {center,circleShape} from '../opportunities/geography'
 import {areaPaint,palette,type Dot,type Inventory,type Lens,type Point,type Reference,type Shade} from './model'
 import {clamp,frame,world,type Camera,type Pin,type Size} from './viewport'
+import {isLayer} from './layers'
 import {drawSurface,type Surface} from './field'
 import {drawBubbles,type Bubble} from './annotations'
 
@@ -191,6 +192,25 @@ function paintDots(c:Ctx,pins:Pin[],view:Camera,skin:Skin,data:Inventory,saved:S
   const spotlight=!!data.chosen || data.filtered || skin.lens==='hiring' || skin.lens==='compare'
   const outline=light?'#ffffff':'#0c0b25'
   const fx=spotlight && data.lit<400
+  c.save()
+  c.lineWidth=1.2
+  c.strokeStyle=light?'#44428677':'#ebeaffaa'
+  for(const {x,y,origin,hub} of pins)if(origin&&!hub) {
+    c.beginPath();c.moveTo(...origin);c.lineTo(x,y);c.stroke()
+  }
+  for(const h of new Set(pins.flatMap(p=>p.hub?[p.hub]:[]))) {
+    c.strokeStyle=light?'#4940aa88':'#d9d7ffad'
+    c.beginPath();c.moveTo(...h.point);c.lineTo(h.x,h.y);c.stroke()
+    c.beginPath();c.arc(h.x,h.y,h.radius,0,Math.PI*2)
+    c.fillStyle=light?'#ffffffaf':'#161933a8';c.fill();c.stroke()
+    if(h.count>=5) {
+      c.beginPath();c.arc(h.x,h.y,12,0,Math.PI*2)
+      c.fillStyle=light?'#5047dd':'#b9b4ff';c.fill()
+      c.fillStyle=outline;c.textAlign='center';c.textBaseline='middle';c.font='bold 11px system-ui'
+      c.fillText(String(h.count),h.x,h.y)
+    }
+  }
+  c.restore()
   let last=''
   for(const p of pins) {
     const {dot:{row,bin,highlight:lit},x,y}=p
@@ -202,12 +222,6 @@ function paintDots(c:Ctx,pins:Pin[],view:Camera,skin:Skin,data:Inventory,saved:S
     const multiplier=lead?bin.id==='path'?1.35:1.08:quiet?0.76:drive?0.75:bin.id==='office'?.92:1
     const accent=special?2.6:lit && spotlight?1.55:!quiet && bin.count<330?0.7:0
     const radius=Math.max(1.12,size*multiplier+accent+(special&&skin.lens==='ownership'?1.4:0))
-    if(p.origin) {
-      c.globalAlpha=.95
-      c.strokeStyle=color;c.lineWidth=1
-      c.beginPath();c.moveTo(...p.origin);c.lineTo(x,y);c.stroke()
-      last=''
-    }
     if((fx && lit) || saved.has(row.id) || special) {
       c.globalAlpha=.25
       c.fillStyle=color
@@ -248,11 +262,15 @@ const places:[string,Point][]=[
   ['Elmhurst',[-87.94,41.9]],['Skokie',[-87.738,42.033]],['Oswego',[-88.35,41.68]],
   ['Frankfort',[-87.848,41.5]],['Hammond',[-87.5,41.605]],['Yorkville',[-88.447,41.642]],
 ]
-function paintNames(c:Ctx,view:Camera,size:Size,data:Inventory,pins:Pin[],day:boolean,reserved:number[][]) {
+function paintNames(c:Ctx,view:Camera,size:Size,data:Inventory,pins:Pin[],day:boolean,reserved:number[][],named?:Set<string>) {
   const f=frame(view,size)
   const taken=reserved.slice()
   const used=new Set<string>()
   const small=size.width<=800
+  if(view.zoom>=12.45) {
+    for(const p of pins)taken.push([p.x,p.y,13,13])
+    for(const h of new Set(pins.flatMap(p=>p.hub?[p.hub]:[])))taken.push([h.x,h.y,h.radius*2,h.radius*2])
+  }
   function name(label:string,[x,y]:Point,big=false,offset=0,office=false) {
     if(used.has(label) || x<0 || x>size.width || y<0 || y>size.height) return
     const font=big?(small?15:19):office?12:small?11:13
@@ -262,7 +280,7 @@ function paintNames(c:Ctx,view:Camera,size:Size,data:Inventory,pins:Pin[],day:bo
     x+=ox
     if(x-w/2<3 || x+w/2>size.width-2)return
     const spacing=office?9:view.zoom<10?14:12
-    const shifts=big?[-5,-21,18,34]:office?[offset,-16]:[offset,12,-20,21]
+    const shifts=big?[-5,-21,18,34]:office?[offset,-19,23,-25]:[offset,12,-20,21]
     const shift=shifts.find(d=>y+d>=10&&y+d<=size.height-10&&!taken.some(([a,b,len,h])=>{
       if(h!=null)return Math.abs(a-x)<(len+w)/2+3 && Math.abs(b-y-d)<(font+h)/2+2
       return Math.abs(a-x)<(len+w)/2+spacing && Math.abs(b-y-d)<font+spacing
@@ -291,18 +309,25 @@ function paintNames(c:Ctx,view:Camera,size:Size,data:Inventory,pins:Pin[],day:bo
   }
   if(view.zoom>=13) for(let i=pins.length-1;i>=0;i--) {
     const {dot,x,y}=pins[i]
-    if(!dot.highlight && view.zoom<14.5) continue
+    if(!dot.highlight && view.zoom<14.5 || pins[i].hub&&pins[i].hub!.count>=5 || named?.has(dot.row.id)) continue
     const label=dot.row.name
     name(label.length>29?label.slice(0,28)+'…':label,[x,y],false,18,true)
   }
 }
-export function paint(c:Ctx,view:Camera,size:Size,areas:District[],data:Inventory,pins:Pin[],skin:Skin,saved:Set<string>,ads:Set<string>,reserved:number[][],field?:Surface,route?:CommuteResult) {
+export function paint(c:Ctx,view:Camera,size:Size,areas:District[],data:Inventory,pins:Pin[],skin:Skin,saved:Set<string>,ads:Set<string>,reserved:number[][],field?:Surface,route?:CommuteResult,glass?:{xy:Point;r:number;field:Surface},named?:Set<string>) {
   const f=frame(view,size)
+  c.save()
+  if(glass) {
+    c.beginPath()
+    c.rect(0,0,size.width,size.height)
+    c.arc(...glass.xy,glass.r,0,2*Math.PI)
+    c.clip('evenodd')
+  }
   c.save()
   boundary(c,f,view.zoom>10?1.1:.65)
   c.strokeStyle=skin.day?'#43477466':'#b3bbff63'
   // Fade the regional tint at street scale so entrances and roads remain readable.
-  const strength=skin.opacity*clamp(1-(view.zoom-12)*.23,.18,1)
+  const strength=skin.opacity*clamp(1-(view.zoom-9.8)*.18,.14,1)
   for(const {path,color} of areas) {
     c.fillStyle=color||(skin.day?'#807dc6':'#6767bf')
     c.globalAlpha=color?strength:skin.day?0.045:0.1
@@ -311,13 +336,22 @@ export function paint(c:Ctx,view:Camera,size:Size,areas:District[],data:Inventor
     if(skin.boundaries || skin.shade==='none' || color)c.stroke(path)
   }
   c.restore()
-  if(field && skin.shade==='flow')drawSurface(c,view,size,field,skin.day,strength)
+  if(field && (skin.shade==='flow'||isLayer(skin.shade)))drawSurface(c,view,size,field,skin.day,strength)
   if(skin.shade==='heat') drawHeat(c,pins,size,strength,view.zoom,skin.day)
+  c.restore()
+  if(glass) {
+    c.save()
+    c.beginPath()
+    c.arc(...glass.xy,glass.r,0,2*Math.PI)
+    c.clip()
+    drawSurface(c,view,size,glass.field,skin.day,.88)
+    c.restore()
+  }
   const boxes=reserved.slice()
   for(const p of pins)if(p.dot.highlight && (p.dot.bin.id==='equity' || ads.has(p.dot.row.id)))boxes.push([p.x,p.y,11,11])
   paintDots(c,pins,view,skin,data,saved,ads)
   const bubbles=drawBubbles(c,view,size,data,skin.bubbles,boxes,skin.day,pins)
-  if(skin.labels) paintNames(c,view,size,data,pins,skin.day,boxes)
+  if(skin.labels) paintNames(c,view,size,data,pins,skin.day,boxes,named)
   if(route) {
     c.lineCap='round';c.lineJoin='round'
     for(const [idx,leg] of [route.morning,route.evening].entries()) {
@@ -334,4 +368,33 @@ export function paint(c:Ctx,view:Camera,size:Size,areas:District[],data:Inventor
     }
   }
   return bubbles
+}
+
+/** Study boundaries live on the small highlight pass. Dragging an origin
+ * never rebuilds the map's regional contour texture or the office canvas. */
+export function paintStudy(c:Ctx,view:Camera,size:Size,shape:Area,day:boolean,anchor=false) {
+  const f=frame(view,size)
+  const color=anchor?(day?'#af1765':'#ff97ce'):(day?'#3927c8':'#dad2ff')
+  c.save()
+  c.beginPath()
+  const polys=shape.type==='MultiPolygon'?shape.coordinates:[shape.coordinates]
+  for(const poly of polys) for(const ring of poly) {
+    for(let i=0;i<ring.length;i++) {
+      const p=f.screen(ring[i])
+      if(i)c.lineTo(...p)
+      else c.moveTo(...p)
+    }
+    c.closePath()
+  }
+  c.fillStyle=color+'12'
+  c.fill('evenodd')
+  c.lineJoin='round'
+  c.strokeStyle=day?'#ffffffc9':'#110d33c9'
+  c.lineWidth=4.5
+  c.stroke()
+  c.lineWidth=2
+  c.strokeStyle=color
+  if(anchor)c.setLineDash([7,4])
+  c.stroke()
+  c.restore()
 }

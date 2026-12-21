@@ -86,13 +86,14 @@ export function readMarket(r:Region,ref:Reference):Read {
 
 export type AreaSignal={
   local:Breakdown;ads:number;grad:number;paths:number;both:number;careers:number;roles:number
-  programs:number;owners:number;mentors:number;match:Pattern;read:Read
+  undatedPath:boolean;programs:number;owners:number;mentors:number;match:Pattern;read:Read
 }
 export function signal(local:Breakdown,ads:AdMap,ref:Reference):AreaSignal {
   const r=local.region
   const rows=r.offices.filter(o=>o.point)
   const count=(fn:(p:Prospect)=>unknown)=>rows.filter(fn).length
   return {local,ads:rows.reduce((n,p)=>n+(ads.get(p.id)?.length??0),0),
+    undatedPath:rows.some(p=>equity(p)&&ads.get(p.id)?.some(a=>!a.listing.ad.posted)),
     grad:count(p=>hasGrad(p,ads)),paths:count(equity),both:count(p=>equity(p)&&ads.has(p.id)),
     careers:count(p=>documented(p,'jobs')),roles:count(p=>documented(p,'dentist_role')),
     programs:count(p=>p.facts.get('partnership_path')?.kind==='lead'),
@@ -104,15 +105,15 @@ export function message(s:AreaSignal,lens:Lens,data:Inventory,jobNote:string) {
   if(data.chosen || data.filtered)return l.lit?number(l.lit)+' of '+number(l.mapped)+' offices here match your selection. The comparison still counts every office.':'No matching dots here. The office count includes the full directory.'
   if(lens==='hiring' && jobNote)return jobNote
   if((lens==='overview'||lens==='ownership'||lens==='hiring') && s.both && !jobNote)
-    return qty(s.both,'office')+(s.both===1?' has':' have')+' a current ad and mention'+(s.both===1?'s':'')+' a possible buy-in. Ask about eligibility and timing.'
+    return qty(s.both,'office')+(s.both===1?' has':' have')+' a checked ad and mention'+(s.both===1?'s':'')+' a possible buy-in. Ask about eligibility and timing.'
   if(lens==='ownership'||lens==='overview' && s.paths) {
     if(s.paths)return qty(s.paths,'office')+(s.paths===1?' mentions':' mention')+' a possible buy-in. Confirm the timeline and terms.'
     if(s.programs)return qty(s.programs,'office')+' tied to a group partnership program. Check whether this location participates.'
     return s.owners?qty(s.owners,'practice')+' with private or owner statements. Ask about who controls the practice and any succession plans.':'No direct buy-in mention here. Check team structure and succession plans with the practice.'
   }
   if(lens==='hiring'||lens==='overview' && s.ads && !jobNote) {
-    if(s.ads)return qty(s.ads,'recent ad')+' at '+qty(l.ads,'office')+'. '+(s.grad?qty(s.grad,'office')+(s.grad===1?' welcomes':' welcome')+' new graduates.':'Confirm availability and graduate eligibility.')
-    return 'No current ads matched. '+(s.careers?qty(s.careers,'office')+' with a careers page to check.':s.roles?qty(s.roles,'dated role mention')+' to follow up.':'Try nearby offices or contact practices directly.')
+    if(s.ads)return qty(s.ads,'checked ad')+' at '+qty(l.ads,'office')+'. '+(s.grad?qty(s.grad,'office')+(s.grad===1?' welcomes':' welcome')+' new graduates.':'Confirm availability and graduate eligibility.')
+    return 'No checked ads matched. '+(s.careers?qty(s.careers,'office')+' with a careers page to check.':s.roles?qty(s.roles,'dated role mention')+' to follow up.':'Try nearby offices or contact practices directly.')
   }
   if(lens==='compare')return qty(l.counts.get('both')||0,'office')+' with both traits. '+number((l.counts.get('a')||0)+(l.counts.get('b')||0))+' with one documented.'
   const outlier=standout(l,data)
@@ -161,7 +162,7 @@ export function stories(data:Inventory,stats:Map<string,AreaSignal>,ref:Referenc
     const l=s.local,r=l.region,m=r.market
     if(!center(r.zip)||m.postal||!l.mapped)continue
     const add=(kind:Kind,title:string,why:string,weight:number)=>{
-      const context=kind==='buy'?(s.both?s.both+' with a current ad':'Ask about equity terms'):
+      const context=kind==='buy'?(s.both?s.both===1&&s.undatedPath?'1 with an undated ad':s.both+' with a checked ad':'Ask about equity terms'):
         kind==='work'?(s.grad?s.grad+(s.grad===1?' welcomes':' welcome')+' new grads':'Confirm availability'):
         kind==='cluster'?number(m.residents)+' residents / office':
         kind==='space' && r.radius?.ratio && ref.reach?(r.radius.ratio/ref.reach).toFixed(1)+'× typical'+(reliableIncome(r)?' · $'+Math.round(reliableIncome(r)!/1000)+'k'+(m.incomeAbove?'+':'')+' income':' · 4 miles'):
@@ -172,7 +173,7 @@ export function stories(data:Inventory,stats:Map<string,AreaSignal>,ref:Referenc
       if(l.lit)add('mix',qty(l.lit,'match','matches'),number(l.lit)+' of '+l.mapped+' mapped offices match your selection.',l.lit)
       continue
     }
-    if(s.paths)add('buy',qty(s.paths,'buy-in mention'),s.both?qty(s.both,'office')+' with both a recent ad and a possible path to equity.':'A practice mentions a path to equity. Check availability and terms.',s.paths*10+s.both)
+    if(s.paths)add('buy',qty(s.paths,'buy-in mention'),s.both?qty(s.both,'office')+' with both a checked ad and a possible path to equity.':'A practice mentions a path to equity. Check availability and terms.',s.paths*10+s.both)
     if(s.ads)add('work',qty(s.ads,'job ad'),qty(l.ads,'office')+' with ads. '+(s.grad?qty(s.grad,'office')+(s.grad>1?' welcome':' welcomes')+' new graduates.':'Confirm eligibility with the office.'),l.ads*100+s.grad*8+s.ads+(r.supplyFloor??0)/1000)
     if(s.match==='bothHigh' && r.radius?.ratio) {
       const extra=incomePosition(r,ref)==='higher'

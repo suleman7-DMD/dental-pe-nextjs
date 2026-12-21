@@ -1,4 +1,6 @@
 import {contours} from 'd3-contour'
+import {layers,type PocketLayer} from './layers'
+import type {Neighborhoods} from './pockets'
 import type {Grid} from './geography'
 import type {Point} from './model'
 import {coordinates,world,clamp,frame,type Camera,type Size} from './viewport'
@@ -59,13 +61,24 @@ export function sampleRatios(g:Grid,locations:Point[],zips:Set<string>) {
 function rgb(hex:string) {
   return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))
 }
-function colorAt(colors:number[][],v:number) {
+function colorAt(colors:number[][],v:number,stops:number[]) {
   const i=clamp(stops.filter(n=>v>=n).length-1,0,stops.length-2)
   const t=clamp((v-stops[i])/(stops[i+1]-stops[i]),0,1)
   return colors[i].map((from,j)=>Math.round(from+(colors[i+1][j]-from)*t))
 }
-export function buildSurface(grid:Grid,values:number[],day:boolean) {
-  const colors=flowColors(day).map(rgb)
+type Lattice=Pick<Grid,'step'|'width'|'height'|'left'>
+export function pocketSurface(data:Neighborhoods,key:PocketLayer,day:boolean) {
+  const values=Array<number>(data.grid.width*data.grid.height).fill(0)
+  for(const sample of data.samples) {
+    const v=layers[key].get(sample)
+    // Keep measured zero distinct from an unsupported cell.
+    if(v!=null)values[sample.id]=Math.max(v,1e-6)
+  }
+  return buildSurface(data.grid,values,day,layers[key])
+}
+export function buildSurface(grid:Lattice,values:number[],day:boolean,style?:{colors:string[];stops:number[]}) {
+  const colors=(style?.colors??flowColors(day)).map(rgb)
+  const scale=style?.stops??stops
   const {width:w,height:h}=grid
   const canvas=document.createElement('canvas')
   canvas.width=w;canvas.height=h
@@ -82,16 +95,16 @@ export function buildSurface(grid:Grid,values:number[],day:boolean) {
         const v=values[row*w+col]
         if(!v)continue
         const amt=Math.exp(-((row-y)**2+(col-x)**2)/3.2)
-        weight+=amt;total+=Math.min(6500,v)*amt
+        weight+=amt;total+=Math.min(style?scale.at(-1)!*1.4:6500,v)*amt
       }
     }
     const value=total/weight
     smooth.push(value)
-    const color=colorAt(colors,value)
+    const color=colorAt(colors,value,scale)
     img.data.set([...color,Math.round(255*Math.min(weight/9,1))],i*4)
   }
   c.putImageData(img,0,0)
-  const lines=contours().size([w,h]).thresholds([1150,1450,1750,2050,2400,2800,3200,3800,4600])(smooth).map(layer=>{
+  const lines=contours().size([w,h]).thresholds(style?scale.slice(1,-1):[1150,1450,1750,2050,2400,2800,3200,3800,4600])(smooth).map(layer=>{
     const path=new Path2D()
     for(const poly of layer.coordinates)for(const ring of poly) {
       let first=true
@@ -106,7 +119,7 @@ export function buildSurface(grid:Grid,values:number[],day:boolean) {
     }
     return {path,value:layer.value}
   })
-  return {grid,canvas,lines}
+  return {grid,canvas,lines,custom:!!style}
 }
 export type Surface=ReturnType<typeof buildSurface>
 export function drawSurface(c:CanvasRenderingContext2D,view:Camera,size:Size,field:Surface,day:boolean,opacity:number) {
@@ -122,8 +135,8 @@ export function drawSurface(c:CanvasRenderingContext2D,view:Camera,size:Size,fie
   c.lineJoin='round'
   for(const {path,value} of lines) {
     c.lineWidth=(value===2050?1.1:.75)/unit
-    c.strokeStyle=day?(value>2100?'#ba3908':'#303fbb'):(value>2100?'#ffc29c':'#8bb5ff')
-    c.globalAlpha=opacity*(value===2050?.55:.36)
+    c.strokeStyle=field.custom?(day?'#312559':'#f2f3ff'):day?(value>2100?'#ba3908':'#303fbb'):(value>2100?'#ffc29c':'#8bb5ff')
+    c.globalAlpha=opacity*(field.custom?.28:value===2050?.55:.36)
     c.stroke(path)
   }
   c.restore()

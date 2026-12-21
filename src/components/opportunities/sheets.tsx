@@ -1,5 +1,7 @@
 'use client'
 
+import {useQuery} from '@tanstack/react-query'
+import {addressQuery,coordinateSite,loadStreets,partition,pinDisagreement,streetSites} from '@/lib/explore/locate'
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight, ListFilter, MapPin, Scale, Search, Star, Trash2, X} from 'lucide-react'
 import {income, number} from '@/lib/directory/markets'
@@ -10,6 +12,8 @@ import type {LiveOffice} from '@/lib/directory/live-directory'
 import {stages} from '@/lib/directory/shortlist'
 import {normalize} from '@/lib/directory/contact'
 import {defaults, withRule, type Preferences, type Result} from '@/lib/opportunities/recommend'
+import {siteKey} from '@/lib/explore/study'
+import {rangeText} from '@/lib/explore/footprint'
 import {roleFilters} from '@/lib/opportunities/roles'
 import {DailyLink} from '../jobs/dashboard'
 import {SavedChanges} from '../jobs/saved-changes'
@@ -24,11 +28,20 @@ import {ListOffices, qty, whyArea} from './results'
 import {driveLabel, OfficeRow} from './office'
 
 export function SearchSheet({exploring=false}:{exploring?:boolean}) {
-  const {close, index, open, selectArea, search,focus,journal,book} = useFinder()
+  const {close, index, open, selectArea, search,focus,journal,book,locate} = useFinder()
   const [query, setQuery] = useState('')
   const [all,expand]=useState(false)
   const [driving]=useState(()=>typeof document!=='undefined'&&!!document.querySelector('.xp[data-lens=drive]'))
   const field = useRef<HTMLInputElement>(null)
+  const coordinates=exploring?coordinateSite(query):undefined
+  const postal=query.match(/\b(6[01]\d{3})(?:-\d{4})?\s*$/)?.[1]
+  const address=exploring&&postal?addressQuery(query,index.byZip.get(postal)?.market.city):undefined
+  const shard=address?partition(address.zip):undefined
+  const streets=useQuery({
+    queryKey:['street-ranges-2025',shard],queryFn:()=>loadStreets(shard!),enabled:shard!=null,
+    retry:1,staleTime:Infinity,structuralSharing:false,
+  })
+  const sites=coordinates?[coordinates]:streetSites(address,streets.data)
   const typed = !!normalize(query)
   const match = officeSearch(query)
   const areas=useMemo(()=>{
@@ -37,10 +50,15 @@ export function SearchSheet({exploring=false}:{exploring?:boolean}) {
     return index.regions.filter(r=>!r.market.postal && !!r.market.population).sort((a,b)=>
       Number(saved.has(b.zip))-Number(saved.has(a.zip)) || b.offices.length-a.offices.length || a.name.localeCompare(b.name))
   },[exploring,search.picks,index,journal.value.areas])
-  const regions = typed ? index.regions.filter(r => !r.market.postal &&
+  const regions = coordinates||address?[]:typed ? index.regions.filter(r => !r.market.postal &&
     normalize([r.name, r.market.city, r.zip].join(' ')).includes(normalize(query))) : areas
   const term=normalize(query)
-  const rows = typed ? index.rows.filter(match).sort((a,b) => Number(!normalize(a.name).startsWith(term)) -
+  const listed=address?index.rows.filter(r=>{
+    if(address.zip!==r.zip||!r.point||!r.office.address)return false
+    const key=addressQuery(r.office.address+' '+r.zip)
+    return !!key&&key.house===address.house&&key.street===address.street
+  }):[]
+  const rows = coordinates?[]:address?listed:typed ? index.rows.filter(match).sort((a,b) => Number(!normalize(a.name).startsWith(term)) -
     Number(!normalize(b.name).startsWith(term)) || Number(normalize(b.name)===term)-Number(normalize(a.name)===term) ||
     Number(book.ids.has(b.id))-Number(book.ids.has(a.id)) || a.name.localeCompare(b.name) || a.zip.localeCompare(b.zip)) :
     exploring?index.rows.filter(row=>book.ids.has(row.id)):search.matches.slice(0,5).map(f=>f.row)
@@ -56,11 +74,29 @@ export function SearchSheet({exploring=false}:{exploring?:boolean}) {
         e.preventDefault()
         if (regions.length) selectArea(regions[0].zip)
         else if (rows.length) choose(rows[0].id)
+        else if (sites.length===1&&!driving) locate(sites[0])
       }}>
         <label className="of-input"><Search size={18}/><input type="search" maxLength={160} ref={field} value={query}
-          autoComplete="off" aria-label="Search practices and areas" placeholder="Practice, city, ZIP, street or phone" onChange={e=>{setQuery(e.target.value);expand(false)}}/></label>
+          autoComplete="off" aria-label="Search practices and areas" placeholder={exploring?"Practice, city, street + ZIP, lat, lon":"Practice, city, ZIP, street or phone"} onChange={e=>{setQuery(e.target.value);expand(false)}}/></label>
       </form>
-      {exploring?<p>{driving?'Choose a ZIP to set home or a practice to set work.':'Choose an area for the guide or a practice to find it on the map.'}</p>:
+      {exploring?<>
+        {!coordinates&&!address&&<p>{driving?'Choose a ZIP for home or a practice for work.':'Choose a practice or area.'} For any other site, enter a street with ZIP or paste latitude, longitude.</p>}
+        {address&&streets.isPending&&<p role="status">Checking local street ranges…</p>}
+        {address&&streets.isError&&<p role="status">Street estimates unavailable. <button className="of-link" onClick={()=>void streets.refetch()}>Retry</button></p>}
+        {address&&streets.data&&!sites.length&&!listed.length&&<p role="status">No matching street range. Check the number, street direction and ZIP, or drop a pin.</p>}
+        {sites.length>0&&(!listed.length||driving)&&<>
+          <h3>{coordinates?'Coordinate pin':'Estimated street location'}</h3>
+          {sites.map((s,i)=><div key={i}>
+            <button className="of-result-line" onClick={()=>locate(s,driving?'home':undefined)}>
+              <MapPin size={16}/><span><strong>{s.label}{s.zip?' · '+s.zip:''}</strong>
+                <small>{driving?'Use as home':'Open area guide'}{s.street?' · '+s.point[1].toFixed(5)+', '+s.point[0].toFixed(5):''}</small></span>
+              <ChevronRight size={16}/></button>
+            {driving&&<button className="of-link" onClick={()=>locate(s,'work')}>Use as workplace<ArrowRight size={14}/></button>}
+          </div>)}
+          {address&&<p>Estimated along a 2025 Census street range. A matching number can be vacant or unassigned. Check the map and drag to refine.</p>}
+          <p>{driving?'Routing sends pin coordinates to this app. ':''}Street matching runs in your browser.</p>
+        </>}
+      </>:
         typed&&<p>Searching all {qty(index.rows.length)} in scope. Your recommendations are unchanged.</p>}
       {!!regions.length && <><h3>{typed?'Areas':exploring?journal.value.areas.length?'Saved areas & office clusters':'Areas with the most offices':'Recommended areas'}</h3>
         {regions.slice(0,limit).map(r => <button key={r.zip} className="of-result-line" onClick={() => selectArea(r.zip)}>
@@ -68,13 +104,17 @@ export function SearchSheet({exploring=false}:{exploring?:boolean}) {
           <span><strong>{r.name} · {r.zip}</strong><small>{qty(r.offices.length)} listed{exploring&&!!r.market.population&&' · '+number(r.market.population)+' residents'}</small></span><ChevronRight size={16}/></button>)}
         {exploring&&regions.length>limit&&<button className="of-link" onClick={()=>expand(true)}>Show all {regions.length} areas</button>}</>}
       {!!rows.length && <><h3>{typed ? qty(rows.length) : exploring?'Saved offices':'First offices to check'}</h3>
-        {rows.slice(0,40).map(row => <button className="of-result-line" key={row.id} onClick={() => choose(row.id)}>
+        {rows.slice(0,40).map(row => {
+          const offset=address?pinDisagreement(row.point??undefined,sites):undefined
+          return <button className="of-result-line" key={row.id} onClick={() => choose(row.id)}>
           {book.ids.has(row.id)&&<Bookmark size={16} fill="currentColor" aria-label="Saved office"/>}
-          <span><strong>{row.name}</strong><small>{row.office.address} · {row.office.city} {row.zip}</small></span>
-          <ChevronRight size={16}/></button>)}</>}
-      {!rows.length && !regions.length && <p>No match. Try a shorter name, a city or a ZIP.</p>}
+          <span><strong>{row.name}</strong><small>{row.office.address} · {row.office.city} {row.zip}</small>
+            {offset&&<small>Directory pin and Census street estimate differ by {offset.toFixed(2)} mi. Check the entrance before comparing.</small>}
+          </span>
+          <ChevronRight size={16}/></button>})}</>}
+      {!rows.length && !regions.length &&!address&&!coordinates&& <p>No match. Try a shorter name, a city or a ZIP.</p>}
       {(rows.length>40 || !exploring && regions.length>5) && <p>Showing the first results. Type more to narrow your search.</p>}
-      <a className="of-link" href={'/directory'+(typed ? '?q='+encodeURIComponent(query):'')}>Full directory <ArrowRight size={16}/></a>
+      <a className="of-link" href={'/directory'+(typed&&!coordinates&&!address&&!(exploring&&/^\s*\d+\s+\D/.test(query)) ? '?q='+encodeURIComponent(query):'')}>Full directory <ArrowRight size={16}/></a>
     </div>
   </Panel>
 }
@@ -161,7 +201,7 @@ function SaveSearch() {
 }
 
 export function SavedSheet({offices}: {offices:LiveOffice[]}) {
-  const {journal:{value,store},index,close,book,open,saveArea,selectArea,apply,show} = useFinder()
+  const {journal:{value,store},index,close,book,open,saveArea,selectArea,apply,show,notebook,revisit} = useFinder()
   const {byId,now,stale,ready}=useJobs()
   const [stage,setStage] = useState('')
   const saved = useMemo(() => new Map(offices.map(o => [o.location_id,o])), [offices])
@@ -172,6 +212,13 @@ export function SavedSheet({offices}: {offices:LiveOffice[]}) {
     <div className="of-edit of-saved">
       <p>Saved in this browser only. Clearing site data removes your list, notes and searches.</p>
       <SavedChanges/>
+      {notebook.watches.length>0&&<><h3>Watched locations · {notebook.watches.length}</h3>
+        {notebook.watches.map(w=><div className="of-saved-line" key={siteKey(w)}>
+          <button className="of-result-line" onClick={()=>revisit(w)}><MapPin size={16}/>
+            <span><strong>{w.title} · {rangeText(w.range)}</strong>
+              <small>{w.note?w.note.slice(0,105):'Reopen analysis · '+w.savedAt}</small></span><ChevronRight size={16}/></button>
+        </div>)}
+      </>}
       {last && <button className="of-insight of-resume" onClick={() => open(value.recent,value.recentJob)}>
         <span>Last viewed<strong>{displayName(last)}</strong></span><ArrowRight size={17}/></button>}
       {value.prefs.goal==='job' && !!(index.handled.size || value.prefs.newOnly) &&

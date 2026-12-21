@@ -1,11 +1,26 @@
 import type { NextConfig } from "next";
+import geography from "./src/lib/explore/market-version.json";
+import streets from "./src/lib/explore/streets-version.json";
 
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/land-use-tiles/*': ['./data/land-use/chicagoland-2023.pmtiles'],
     '/api/commute': ['./public/data/land-use/scope.geojson', './data/routing/chicago.bin.gz'],
     '/api/commute-screen': ['./data/routing/chicago.bin.gz'],
-    '/api/catchment': ['./data/routing/chicago.bin.gz'],
+    '/api/catchment': ['./data/routing/chicago.bin.gz', './data/routing/blocks.bin.gz'],
+  },
+  // Only the exact versioned public URLs get a long browser lifetime.
+  // Unversioned directory maps and all live APIs retain their own policy.
+  async headers() {
+    return [
+      ["catchments/demand.json", geography.demand],
+      ["market-context-v1.json", geography.context],
+      ...streets.versions.map((hash, index) => [`streets-2025/${index}.gz`, hash]),
+    ].map(([name, digest]) => ({
+      source: "/data/" + name,
+      has: [{ type: "query" as const, key: "v", value: digest.slice(0, 12) }],
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    }));
   },
   // Keep shared URLs useful as the directory replaces the old dashboards.
   async redirects() {

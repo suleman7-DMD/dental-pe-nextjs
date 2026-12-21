@@ -1,3 +1,4 @@
+import {duration} from './reach'
 import {commuteArrival,type CommuteResult} from '../maps/commute'
 import {center,distanceMiles} from '../opportunities/geography'
 import type {Dot,Point} from './model'
@@ -35,10 +36,7 @@ export function clock(departure:string,seconds:number) {
 }
 export function totals(trip:CommuteResult,days:number) {
   const day=trip.morning.seconds+trip.evening.seconds,week=day*days
-  return [day,week,week*52/12].map(t=>{
-    const minutes=Math.round(t/60)
-    return minutes<60?minutes+' min':Math.floor(minutes/60)+'h'+(minutes%60?' '+(minutes%60)+'m':'')
-  })
+  return [day,week,week*52/12].map(duration)
 }
 export async function roads(trip:Trip,signal:AbortSignal):Promise<CommuteResult> {
   const [a,b]=trip.home.point,[x,y]=trip.work.point

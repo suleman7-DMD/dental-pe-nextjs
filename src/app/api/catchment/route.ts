@@ -1,5 +1,6 @@
-import { localCatchment, RouteGap } from '@/lib/maps/road-network'
-import { validContours, validNode } from '@/lib/maps/catchment'
+import { blockRoads } from '@/lib/maps/block-roads'
+import { localCatchment, studyCatchment, RouteGap } from '@/lib/maps/road-network'
+import { validContours, validNode, validRoadAreas } from '@/lib/maps/catchment'
 
 export const maxDuration = 30
 // Fixed routing profile and two contours: no client-controlled upstream URL or token.
@@ -34,5 +35,30 @@ export async function GET(request: Request) {
     })
   } catch {
     return Response.json({ error: 'Drive-time routing timed out. Please retry.' }, { status: 503 })
+  }
+}
+
+/** Exact private research pins stay out of access logs and URL history.
+ * All intervals share one directed search each way. */
+export async function POST(request:Request) {
+  const headers={'Cache-Control':'private, no-store'}
+  const reject=(error:string,status=400)=>Response.json({error},{status,headers})
+  if(!request.headers.get('content-type')?.startsWith('application/json') ||
+    Number(request.headers.get('content-length'))>200000)return reject('Expected a local map point.')
+  const raw=await request.text()
+  if(raw.length>200000)return reject('Expected a local map point.')
+  const point=await Promise.resolve().then(()=>JSON.parse(raw)).catch(()=>null)
+  if(!point || !validNode(point))return reject('Choose a point within the Chicagoland road network.')
+  const pins=point.points
+  if(pins!==undefined&&(!Array.isArray(pins)||pins.length>5000||!pins.every((p:unknown)=>
+    Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>-89.5&&p[0]<-87.2&&p[1]>40.6&&p[1]<42.8)))
+    return reject('Invalid office pins.')
+  try {
+    const offices=pins?.map(([lon,lat]:number[])=>({lon,lat}))
+    const area=await studyCatchment({lat:point.lat,lon:point.lon},offices,await blockRoads(point.demand))
+    if(!validRoadAreas(area))throw Error('Invalid road contours')
+    return Response.json(area,{headers})
+  } catch(e) {
+    return e instanceof RouteGap?reject(e.message,422):reject('Road data unavailable. Please retry.',503)
   }
 }

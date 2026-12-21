@@ -1,3 +1,4 @@
+import {isLayer,layerLabels,type PocketLayer} from './layers'
 import {hiring,type Pair} from '../jobs/public'
 import {income,number} from '../directory/markets'
 import {safeWebsite} from '../directory/contact'
@@ -8,12 +9,12 @@ import {people} from './geography'
 
 export type Point=[number,number]
 export type Lens='overview'|'practice'|'team'|'fees'|'access'|'hiring'|'ownership'|'market'|'compare'|'drive'
-export type Shade='flow'|'none'|'heat'|'supply'|'income'|'density'|'balance'|'reach'|'evidence'|'share'|
+export type Shade=PocketLayer|'flow'|'none'|'heat'|'supply'|'income'|'density'|'balance'|'reach'|'evidence'|'share'|
   'under18'|'over65'|'bachelors'|'owners'|'newHomes'|'highIncome'
 export const shades:Record<Shade,string>={
-  flow:'Residents per office · 4 mi',supply:'Residents per office · ZIP',heat:'Office heat map',
-  income:'Median household income',density:'Residents per sq mi',balance:'Supply × income',reach:'4 mi from ZIP center',
-  under18:'Residents under 18',over65:'Residents 65+',bachelors:'Bachelor’s or higher · age 25+',
+  flow:'Residents per office · 4 mi',...layerLabels,supply:'Residents per office · ZIP',heat:'Office heat map',
+  income:'Median household income · ZIP',density:'Residents per sq mi · ZIP',balance:'Supply × income',reach:'4 mi from ZIP center',
+  under18:'Residents under 18 · ZIP',over65:'Residents 65+',bachelors:'Bachelor’s or higher · age 25+',
   owners:'Owner-occupied homes',newHomes:'Housing built since 2020',highIncome:'Households earning $100k+',
   evidence:'Evidence coverage',share:'Highlighted share',none:'No shading',
 }
@@ -58,7 +59,7 @@ export function groups(lens:Lens,index:Index,ads:AdMap,traits:Traits):Group[] {
   switch(lens) {
     case 'overview':return [
       group('equity','Buy-in mentioned','equity','This office mentions a path to ownership. Confirm terms and timing.',any('partnership_path')),
-      group('ad','Ad without buy-in mention','hiring','A recently checked dentist ad is tied to this office. Check availability directly.',r=>ads.has(r.id)),
+      group('ad','Checked job ad','hiring','A recently checked dentist ad is tied to this office. Check availability directly.',r=>ads.has(r.id)),
       group('office','General office','office','One listed general dental office. Open its profile for the practice evidence.',()=>true),
     ]
     case 'ownership':return [
@@ -109,9 +110,9 @@ export function groups(lens:Lens,index:Index,ads:AdMap,traits:Traits):Group[] {
     ]
     case 'hiring': return [
       group('confirmed','Confirmed opening','lilac','A current employer-confirmed opening.',r=>!!ads.get(r.id)?.some(p=>p.listing.ad.status==='confirmed_open')),
-      group('class','Class of 2027 ad','mint','A current ad explicitly recruits the Class of 2027.',r=>!!ads.get(r.id)?.some(p=>p.listing.ad.timing==='class2027')),
-      group('grad','Other new grad ads','sky','A current ad explicitly welcomes new graduates. Check Class of 2027 dots too.',r=>!!ads.get(r.id)?.some(p=>p.listing.ad.newGrads==='yes')),
-      group('ad','Other current ad','sun','A visible advertisement. Availability needs confirmation.',r=>ads.has(r.id)),
+      group('class','Class of 2027 ad','mint','A checked ad explicitly recruits the Class of 2027.',r=>!!ads.get(r.id)?.some(p=>p.listing.ad.timing==='class2027')),
+      group('grad','Other new grad ads','sky','A checked ad explicitly welcomes new graduates. Check Class of 2027 dots too.',r=>!!ads.get(r.id)?.some(p=>p.listing.ad.newGrads==='yes')),
+      group('ad','Other checked ad','sun','A visible advertisement. Availability needs confirmation.',r=>ads.has(r.id)),
       group('dentist_role','Role mention','ice','Check this dated reference before assuming a current opening.',any('dentist_role'),true),
       group('jobs','Careers page','lilac','A place to check for openings. It can cover multiple offices.',any('jobs'),true),
       rest('Hiring unknown','No current matched ad or qualifying reference. The office may still be hiring.'),
@@ -226,7 +227,7 @@ export const categories=['Lower ratio · lower income','Lower ratio · higher in
 export const matrices=['#637cae','#ab89ed','#f5967f','#44d4af']
 const competition={limits:[1500,2500,4000],colors:['#5541d2','#6294ff','#ffaf53','#fa5736'],labels:['<1.5k','2.5k','4k+']}
 const pct=(a:number,b:number,c:number)=>({limits:[a,b,c],colors:['#5253c7','#658efd','#e792d3','#ed5064'],labels:['<'+a+'%',b+'%',c+'%+']})
-export const ramps:Record<Exclude<Shade,'none'|'balance'|'heat'|'flow'>,{limits:number[];colors:string[];labels:string[]}> = {
+export const ramps:Record<Exclude<Shade,PocketLayer|'none'|'balance'|'heat'|'flow'>,{limits:number[];colors:string[];labels:string[]}> = {
   supply:competition,reach:competition,
   under18:pct(15,21,28),over65:pct(10,16,23),bachelors:pct(20,40,65),owners:pct(35,60,80),newHomes:pct(.5,2,5),highIncome:pct(25,50,75),
   income:{limits:[60000,90000,125000],colors:['#5b61ac','#8477d3','#bf88cc','#ffd086'],labels:['<$60k','$90k','$125k+']},
@@ -250,7 +251,7 @@ export function shadeValue(local:Breakdown,shade:Shade,ref:Reference) {
 }
 export function areaPaint(local:Breakdown,shade:Shade,ref:Reference) {
   const value=shadeValue(local,shade,ref)
-  if(value==null || shade==='none'||shade==='heat'||shade==='flow') return
+  if(value==null || isLayer(shade) || shade==='none'||shade==='heat'||shade==='flow') return
   if(shade==='balance') return matrices[value]
   const ramp=ramps[shade]
   return ramp.colors[ramp.limits.filter(n=>value>=n).length]

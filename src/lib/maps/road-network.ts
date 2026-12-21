@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { contours } from 'd3-contour'
 import metadata from '../../../data/routing/chicago.bin.json'
 import { SCREEN_MINUTES, type RoadPair, type RoadScreen, type CommuteLeg, type CommutePoint } from './commute'
-import type { CatchmentGeometry, Contour } from './catchment'
+import { intervals, type CatchmentGeometry, type Contour, type RoadAreas } from './catchment'
 
 export class RouteGap extends Error {}
 const INF = 0xffffffff
@@ -39,7 +39,11 @@ function decode(data: Buffer) {
   const snap = new Uint8Array(data.buffer, pos, n); pos += n
   const flags = new Uint8Array(data.buffer, pos, edges); pos += edges
   if (pos !== offset + data.length || start[n] !== edges) throw new Error('Incomplete road data')
-  return {n, edges, x, y, start, end, banned, metres, duration, stop, snap, flags}
+  // Most intersections have no turn restrictions. A byte per vertex skips
+  // a large numeric Set lookup for each ordinary approach in either direction.
+  const restricted = new Uint8Array(n)
+  for (const pair of banned) restricted[end[Math.floor(pair / BASE)]] = 1
+  return {n, edges, x, y, start, end, banned, restricted, metres, duration, stop, snap, flags}
 }
 type Graph = ReturnType<typeof decode>
 let cached: Promise<Graph> | undefined
@@ -123,7 +127,7 @@ function search(g: Graph, origin: number, dest: number, avoidTolls: boolean,
     const begin = g.start[via], end = g.start[via+1]
     for (let e = begin; e < end; e++) {
       if (done[e] || (avoidTolls && (g.flags[e] & 1))) continue
-      if (before >= 0 && g.banned.has(before * BASE + e)) continue
+      if (before >= 0 && g.restricted[via] && g.banned.has(before * BASE + e)) continue
       const next = g.end[e]
       if (next === a && end - begin > 1) continue
       const delta = before < 0 ? 0 : 10 * g.stop[via] + turn(g, a, via, next)
@@ -175,10 +179,8 @@ export async function localCommute(home: CommutePoint, work: CommutePoint, avoid
  * Interpolation is local and bounded. Expressways contribute travel time,
  * only accessible streets contribute destinations, and unreachable gaps stay empty.
  */
-export async function localCatchment(p: CommutePoint): Promise<CatchmentGeometry> {
-  const g = await graph()
-  const origin = near(g,p)
-  const cell = 160, side = 320, mid = side / 2
+function raster(g: Graph, origin: {id:number}, side:number) {
+  const cell = 160, mid = side / 2
   const grid = new Array<number>(side*side).fill(-2000)
   const lon = g.x[origin.id] / SCALE, lat = g.y[origin.id] / SCALE
   function mark(x: number,y: number,seconds: number) {
@@ -192,25 +194,65 @@ export async function localCatchment(p: CommutePoint): Promise<CatchmentGeometry
     }
   }
   mark(mid,mid,0)
-  search(g,origin.id,-1,false,(u,v,depart,arrive,flags) => {
+  function visit(u:number,v:number,depart:number,arrive:number,flags:number) {
     if (flags & 2) return
     const dx = (g.x[v]-g.x[u])*X / (SCALE*cell), dy = (g.y[v]-g.y[u])*Y / (SCALE*cell)
     const x = (g.x[u]-g.x[origin.id])*X / (SCALE*cell) + mid
     const y = (g.y[u]-g.y[origin.id])*Y / (SCALE*cell) + mid
     const count = Math.max(1, Math.ceil(Math.sqrt(dx*dx + dy*dy)))
     for (let k = 0; k <= count; k++) mark(x+dx*k/count,y+dy*k/count,(depart+(arrive-depart)*k/count)/10)
-  })
+  }
   const generator = contours().size([side,side])
-  const features: Contour[] = [10,15].map(minutes => {
+  function feature(minutes:number):Contour {
     const poly = generator.contour(grid, -minutes * 60)
     const coordinates = poly.coordinates.map(polygon => polygon.map(ring => ring.map(([x,y]) => [
       +(lon + (x-.5-mid)*cell/X).toFixed(6), +(lat + (y-.5-mid)*cell/Y).toFixed(6),
     ])))
     if (!coordinates.length) throw new RouteGap('Unable to trace a driving area here.')
     return {type:'Feature',properties:{contour:minutes},geometry:{type:'MultiPolygon',coordinates}}
-  })
-  return { type:'FeatureCollection', features, generatedAt:new Date().toISOString(), source:'osm',
+  }
+  return {grid,visit,feature}
+}
+
+export async function localCatchment(p: CommutePoint): Promise<CatchmentGeometry> {
+  const g = await graph()
+  const origin = near(g,p)
+  const out=raster(g,origin,320)
+  search(g,origin.id,-1,false,out.visit)
+  return { type:'FeatureCollection', features:[10,15].map(out.feature), generatedAt:new Date().toISOString(), source:'osm',
     roadDate:metadata.dataAsOf, snapMeters:Math.round(origin.distance) }
+}
+
+/** Private point study. Reverse traversal still pays the original direction's
+ * turn cost and observes its restrictions. Score each cell with the slower
+ * direction before interpolation so "both" requires the limit on each leg.
+ * Use the wider 38.4 km half-grid for the 20-minute horizon. */
+export async function studyCatchment(p: CommutePoint, pins?:CommutePoint[],blocks?:Uint32Array):Promise<RoadAreas> {
+  const g=await graph(), index=buildRoadIndex(g)
+  const origin=snap(g,index,p)
+  if(!origin)throw new RouteGap('No accessible street within 500 m. Move the pin closer to a road.')
+  const outward=raster(g,origin,480),inward=raster(g,origin,480)
+  const limit=Math.max(...intervals)
+  const out=screen(g,index,origin.id,false,false,limit,outward.visit)
+  const back=screen(g,index,origin.id,false,true,limit,inward.visit)
+  const pairs=pins?.map(target=>timePair(snap(g,index,target),origin.distance,out,back))
+  // Per public block, two four-bit time bands. Each nibble is the first
+  // qualifying five-minute window. 5 is over the horizon or disconnected.
+  // A missing road is kept separately as 255. No request points are echoed.
+  const bands=blocks&&Buffer.alloc(blocks.length)
+  if(blocks&&bands) {
+    const band=(time:number)=>Math.min(5,Math.ceil(time/3000))
+    for(let i=0;i<blocks.length;i++) {
+      const id=blocks[i]
+      bands[i]=id===0xffffffff?255:band(out[id])|(band(back[id])<<4)
+    }
+  }
+  const features=intervals.map(outward.feature)
+  const to=intervals.map(inward.feature)
+  for(let i=0;i<outward.grid.length;i++)outward.grid[i]=Math.min(outward.grid[i],inward.grid[i])
+  return {type:'FeatureCollection',features,pairs,blocks:bands?.toString('base64'),generatedAt:new Date().toISOString(),source:'osm',
+    roadDate:metadata.dataAsOf,snapMeters:Math.round(origin.distance),
+    to:{type:'FeatureCollection',features:to},both:{type:'FeatureCollection',features:intervals.map(outward.feature)}}
 }
 
 // Two bounded one-to-many searches for a ZIP reference point. Search states
@@ -269,14 +311,16 @@ function snap(g: Graph, index: RoadIndex, point: CommutePoint) {
   return id < 0 ? null : {id, distance}
 }
 
-function screen(g: Graph, index: RoadIndex, origin: number, avoidTolls: boolean, reverse: boolean) {
+function screen(g: Graph, index: RoadIndex, origin: number, avoidTolls: boolean, reverse: boolean, minutes:number,
+    visit?:(u:number,v:number,depart:number,arrive:number,flags:number)=>void) {
   const {first, from, previous} = index
   // All edge costs are nonnegative integer deciseconds. A bounded array of
   // queues avoids a heap operation for every street in the Chicago region.
-  const limit = SCREEN_MINUTES * 600
+  const limit = minutes * 600
   const queues: number[][] = Array.from({length: limit + 1}, () => [])
-  const best = new Uint32Array(g.n).fill(INF)
-  const time = new Uint32Array(g.edges).fill(INF)
+  // Max 36,000 deciseconds fits in a Uint16. 65,535 means unexplored.
+  const best = new Uint16Array(g.n).fill(0xffff)
+  const time = new Uint16Array(g.edges).fill(0xffff)
   function relax(via: number, before: number, arrived: number) {
     const begin = g.start[via], end = g.start[via + 1]
     const other = before < 0 ? -1 : reverse ? g.end[before] : from[before]
@@ -285,9 +329,12 @@ function screen(g: Graph, index: RoadIndex, origin: number, avoidTolls: boolean,
       if (time[e] <= stopped || (avoidTolls && (g.flags[e] & 1))) continue
       const next = reverse ? from[e] : g.end[e]
       if (next === other && end - begin > 1) continue
-      if (before >= 0 && g.banned.has(reverse ? e * BASE + before : before * BASE + e)) continue
+      if (before >= 0 && g.restricted[via] && g.banned.has(reverse ? e * BASE + before : before * BASE + e)) continue
       const maneuver = before < 0 ? 0 : reverse ? turn(g, next, via, other) : turn(g, other, via, next)
       const t = stopped + maneuver + g.duration[e]
+      // A short part of a street may be reachable even if the far junction
+      // lies outside the last contour. Never enqueue its unreachable endpoint.
+      if(visit && t>limit && t-g.duration[e]<=limit)visit(via,next,t-g.duration[e],t,g.flags[e])
       if (t <= limit && t < time[e]) {
         time[e] = t
         queues[t].push(e)
@@ -302,6 +349,7 @@ function screen(g: Graph, index: RoadIndex, origin: number, avoidTolls: boolean,
       const e = bucket[k]
       if (time[e] !== t) continue
       const v = reverse ? from[e] : g.end[e]
+      if(visit)visit(reverse?g.end[e]:from[e],v,t-g.duration[e],t,g.flags[e])
       if (t < best[v]) best[v] = t
       relax(v, e, t)
     }
@@ -309,16 +357,26 @@ function screen(g: Graph, index: RoadIndex, origin: number, avoidTolls: boolean,
   return best
 }
 
-export async function commuteScreen(home: CommutePoint, points: CommutePoint[], avoidTolls: boolean): Promise<RoadScreen> {
+function timePair(target:ReturnType<typeof snap>,homeDistance:number,out:Uint16Array,back:Uint16Array):RoadPair {
+  const seconds=(t:number)=>t===0xffff?null:Math.ceil(t/10)
+  return target?[seconds(out[target.id]),seconds(back[target.id]),Math.round(Math.max(homeDistance,target.distance))]:null
+}
+
+export async function commuteScreen(home: CommutePoint, points: CommutePoint[], avoidTolls: boolean, minutes=SCREEN_MINUTES): Promise<RoadScreen> {
+  if(!Number.isInteger(minutes) || minutes<1 || minutes>SCREEN_MINUTES) throw new RouteGap('Choose a screen of up to 60 minutes.')
   const g = await graph(), index = buildRoadIndex(g)
   const a = snap(g, index, home)
-  if (!a) throw new RouteGap('No street within 500 m of this ZIP reference point. Try a nearby ZIP.')
+  if (!a) throw new RouteGap('No street within 500 m of this home point. Try a nearby street or ZIP.')
   const targets = points.map(p => snap(g, index, p))
-  const am = screen(g, index, a.id, avoidTolls, false)
-  const pm = screen(g, index, a.id, avoidTolls, true)
-  const seconds = (t: number) => t === INF ? null : Math.ceil(t / 10)
-  const pairs = targets.map((b): RoadPair => b
-    ? [seconds(am[b.id]), seconds(pm[b.id]), Math.round(Math.max(a.distance, b.distance))]
-    : null)
+  const am = screen(g, index, a.id, avoidTolls, false, minutes)
+  const pm = screen(g, index, a.id, avoidTolls, true, minutes)
+  const pairs = targets.map(b=>timePair(b,a.distance,am,pm))
   return {pairs, roadDate: metadata.dataAsOf, homeSnap: Math.round(a.distance)}
+}
+
+/** Offline block crosswalk. This uses the same snapping rule as both the
+ * route planner and the one-to-many screen. A missing street is explicit. */
+export async function roadNodes(points:CommutePoint[]) {
+  const g=await graph(),index=buildRoadIndex(g)
+  return Uint32Array.from(points,p=>snap(g,index,p)?.id??0xffffffff)
 }

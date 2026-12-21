@@ -16,6 +16,11 @@ import {Brand} from '../directory/brand'
 import {About} from '../directory/live-summary'
 import {FinderContext, type Editor, type Sheet} from './context'
 import {JobsProvider} from '../jobs/feed'
+import {usePlanner} from '../explore/use-planner'
+import {DriveMatches} from './drive-matches'
+import {useNotebook} from '../explore/use-notebook'
+import type {ExploreTarget} from '../explore/explore'
+import type {Watch} from '@/lib/explore/notebook'
 import {useBoard} from '../jobs/use-board'
 import {markSeen} from '@/lib/jobs/brief'
 import {Dashboard} from '../jobs/dashboard'
@@ -98,7 +103,8 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
   const [hover,setHover] = useState('')
   const [pins,setPins] = useState<string[]>([])
   const [choice,color] = useState<Theme>()
-  const [target,setTarget] = useState<{id:string;key:number;job?:string;zip?:string}>(()=>{
+  const notebook=useNotebook()
+  const [target,setTarget] = useState<ExploreTarget>(()=>{
     const guide=params.get('guide')||''
     return exploring && /^\d{5}$/.test(guide)?{id:'',key:1,zip:guide}:{id:'',key:0}
   })
@@ -118,6 +124,11 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     [data.visible,data.zips,data.plans,data.guide,includeNearby])
   const index = useMemo(()=>({...directory,handled:new Set(Object.keys(sourceBook.stages)
     .filter(id=>directory.byId.has(id) && sourceBook.stages[id]!=='interested'))}),[directory,sourceBook.stages])
+  const planner=usePlanner(data.visible,prefs)
+  function investigate(id:string,action:'drive'|'study'|'reach') {
+    setTarget(prev=>({id,key:prev.key+1,action}))
+    navigate({...clearOverlay,explore:'1',hiring:null,guide:null})
+  }
   const homes = (!exploring && prefs.home) || editor === 'drive' ? prefs.homes : []
   const screens = useDrives(index, homes, prefs.avoidTolls)
   const times = screens[prefs.home]?.times
@@ -146,7 +157,11 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     [theme,base,prefs,hiring,board.results,board.settings])
   const current = office && data.visible.find(o=>o.location_id===office) || undefined
   const last = index.byId.get(resume)
-  const savedCount = book.ids.size + value.areas.length + value.searches.length
+  const savedCount = book.ids.size + value.areas.length + value.searches.length + notebook.watches.length
+  function revisit(watch:Watch) {
+    setTarget(prev=>({id:'',key:prev.key+1,watch}))
+    navigate({...clearOverlay,explore:'1',hiring:null,guide:null})
+  }
   const area = current && search.byZip.get(current.zip || '')?.market ||
     (current ? markets(data.zips,data.visible).find(m=>m.zip===current.zip) : undefined)
   const notify=useCallback((text:string)=>announce(text),[])
@@ -302,19 +317,20 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
     }
   }
   return <FinderContext.Provider value={{index,search,prefs,board,hiring,jobView,preview,endPreview:()=>chooseTheme(),journal,book,screens,date,selectArea,open,show,close,top,focus,
-    setHover,hover,apply,saveArea,notify}}>
+    setHover,hover,apply,saveArea,notify,notebook,revisit,stale,planner,investigate,
+    locate:(pin,end)=>{setTarget(prev=>({key:prev.key+1,id:'',pin,end}));navigate(clearOverlay)}}}>
     <div className="directory-app finder finder-ready" data-wide={wide} data-hiring={hiring} data-explore={exploring} data-edition={data.edition?.revision}>
       <header className="of-header"><Brand/>{modes}
         <button type="button" className="of-search" aria-label="Search practices and areas" onClick={()=>show('search')}>
-          <Search size={18}/><span>Search practices, cities or ZIPs</span><kbd>⌘ K</kbd></button>
+          <Search size={18}/><span>{exploring?'Search practices, addresses or ZIPs':'Search practices, cities or ZIPs'}</span><kbd>⌘ K</kbd></button>
         <div className="of-header-actions">
           <button className="of-saved-button" onClick={()=>show('saved')}><Bookmark size={18}/>Saved{!!savedCount && <b>{savedCount}</b>}</button>
           <button className="of-menu-button" onClick={()=>show('menu')} aria-label="More tools"><Menu size={21}/></button>
         </div>
       </header>
-      {(stale || book.failed || journal.failed) && <div className="dir-alert" role="alert">
+      {(stale || book.failed || journal.failed || notebook.failed) && <div className="dir-alert" role="alert">
         {stale && <>Refresh unavailable. Showing the last successful load. <button className="of-link" onClick={retry}>Retry</button></>}
-        {(book.failed || journal.failed) && <>Browser storage unavailable. Changes may disappear after reload.</>}
+        {(book.failed || journal.failed || notebook.failed) && <>Browser storage unavailable. Changes may disappear after reload.</>}
       </div>}
       {exploring?<Explore target={target}/>:<>
       <section className="of-toolbar" aria-label="Your search">
@@ -327,6 +343,7 @@ function Ready({data,book:sourceBook,journal,retry,stale,refreshing}:Props) {
             <button onClick={()=>open(last.id,value.recentJob)}>Resume · <strong>{last.name}</strong></button>
             <button onClick={()=>setResume('')} aria-label="Dismiss last visit"><X size={15}/></button>
           </div>}
+          {planner.enabled && !planner.plan?.home.example && <DriveMatches zip={zip}/>}
           {hiring?<Dashboard zip={zip}/>:<Results zip={zip}/>}
         </section>
         <RegionMap theme={theme} data={dots} zip={zip} wide={wide} toggle={toggle} click={click}

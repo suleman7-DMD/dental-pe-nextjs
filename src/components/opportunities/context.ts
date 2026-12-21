@@ -4,6 +4,11 @@ import {createContext, useContext} from 'react'
 import type {Shortlist} from '@/lib/directory/shortlist'
 import type {Criterion} from '@/lib/opportunities/evidence'
 import type {Index, Preferences, Search} from '@/lib/opportunities/recommend'
+import type {NotebookState} from '../explore/use-notebook'
+import type {Planner} from '../explore/use-planner'
+import type {Site} from '@/lib/explore/study'
+import type {End} from '@/lib/explore/drive'
+import type {Watch} from '@/lib/explore/notebook'
 import type {Journal, Screens} from './hooks'
 import type {Board} from '../jobs/use-board'
 import type {Flag} from '@/lib/jobs/board'
@@ -20,6 +25,12 @@ export interface FinderState {
   preview?: Criterion
   endPreview: () => void
   journal: Journal
+  planner: Planner
+  locate: (pin:Site,end?:End)=>void
+  investigate: (id:string,mode:'drive'|'study'|'reach')=>void
+  notebook: NotebookState
+  revisit: (w:Watch) => void
+  stale: boolean
   book: Shortlist
   screens: Screens
   date: string

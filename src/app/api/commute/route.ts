@@ -1,4 +1,5 @@
 import { localCommute, RouteGap } from '@/lib/maps/road-network'
+import { inRoadRegion } from '@/lib/maps/road-scope'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { containsPoint, validNode, type Area } from '@/lib/maps/catchment'
@@ -20,18 +21,23 @@ export function GET(request: Request) {
 export async function POST(request: Request) {
   const body = await request.text()
   if (body.length > 512) return Response.json({error:'Invalid pins.'}, {status:400})
-  return routePins(new URLSearchParams(body))
+  return routePins(new URLSearchParams(body),true)
 }
 
-async function routePins(p: URLSearchParams) {
+async function routePins(p: URLSearchParams,local=false) {
   const point = (prefix: string) => ({ lon: p.has(`${prefix}Lon`) ? Number(p.get(`${prefix}Lon`)) : NaN, lat: p.has(`${prefix}Lat`) ? Number(p.get(`${prefix}Lat`)) : NaN })
   const home = point('home'), work = point('work'), weekday = Number(p.get('weekday') ?? 2)
   if (!validNode(home) || !validNode(work) || !Number.isInteger(weekday) || weekday < 1 || weekday > 5)
     return Response.json({ error: 'Choose two Chicagoland pins and a weekday.' }, { status: 400 })
   try {
-    const boundary = await getScope()
-    if (!containsPoint(boundary, home.lon, home.lat) || !containsPoint(boundary, work.lon, work.lat))
-      return Response.json({ error: 'Both pins must be inside the tracked ZIP boundary shown on the map.' }, { status: 400 })
+    if(local && p.get('provider')!=='mapbox') {
+      if(!inRoadRegion(home.lon,home.lat)||!inRoadRegion(work.lon,work.lat))
+        return Response.json({error:'Choose both pins within the tracked region.'},{status:400})
+    } else {
+      const boundary = await getScope()
+      if (!containsPoint(boundary, home.lon, home.lat) || !containsPoint(boundary, work.lon, work.lat))
+        return Response.json({ error: 'Both pins must be inside the tracked ZIP boundary shown on the map.' }, { status: 400 })
+    }
     const date = nextWeekday(weekday), avoidTolls = p.get('avoidTolls') === 'true'
     if (p.get('provider') !== 'mapbox') {
       const paths = await localCommute(home, work, avoidTolls)

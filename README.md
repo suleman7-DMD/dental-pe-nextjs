@@ -20,11 +20,14 @@ See [Daily Job Checks](docs/daily-jobs.md) for the public employment contract, d
 
 ## Explore the directory
 
-- On **[Explore](https://dental-pe-nextjs.vercel.app/)**, each dot is a mapped office. Gold marks current ads. Pink marks a possible buy-in. A pink dot with a gold center has both. Tap for the office, evidence, save button or drive estimate. On the Practices map, lines connect offices sharing a website domain. Verify business relationships separately.
+- On **[Explore](https://dental-pe-nextjs.vercel.app/)**, each dot is a mapped office. Gold marks recently checked ads. A check can be recent even if the posting date is unknown. Pink marks a possible buy-in. A pink dot with a gold center has both. Tap for the office, evidence, save button or drive estimate. On the Practices map, lines connect offices sharing a website domain. Verify business relationships separately.
 - The background compares four-mile areas. Warm colors mean more residents per mapped office. Cool colors mean fewer. Blank areas lack a supported comparison. Open **Layers** for ZIP shading, population bubbles, income, age, education and a heat map of highlighted offices. Zoom for office, ad and buy-in counts in view.
-- Hover over a ZIP to preview the **Area guide**. Click or hold on a phone to pin it. Select **4 miles** to see which offices count across ZIP lines. **People** can shade the map by a demographic measure. **Compare** holds an area while you inspect another. Bookmark a pinned area such as [Bloomingdale](https://dental-pe-nextjs.vercel.app/?guide=60108) to reopen it with current data.
+- Hover over a point or hold on a phone. Pin it and drag the center to move the **Area guide**. Study a practice, search a street address with ZIP or paste coordinates. Switch between 1, 3, 4, 5 or custom miles and modeled road boundaries. **Compare** holds the first point while you select another. **Peers** compares three-mile neighborhoods with similar demographics.
+- A ZIP search still opens the familiar ZIP view. Try [Romeoville](https://dental-pe-nextjs.vercel.app/?guide=60446), then compare the ZIP center with an office on Weber Road. A point’s **ZIP** button takes you back to the area overview.
+- **Explore highlights** leads to Market tours. Try Growth corridors, Same ZIP or Hiring clusters, or switch to ZIP highlights. The **Comparison lens** reveals a second three-mile map under a draggable circle. Open its reading to inspect the same point.
+- **My brief** tracks changes since the last review on this browser. Use the bookmark in the Area guide to watch an exact boundary and keep private notes. Review previously visited ZIPs on the History map. See the [market guide](docs/market-atlas.md) for sources, coverage and refresh instructions.
 - Select a dot color in **Layers** to highlight a group. **Filters** combines criteria and keeps surrounding offices visible. Each point takes the first matching color in legend order. **Compare traits** shows where two policies overlap. A hollow ring marks a lead. New evidence criteria and products appear on refresh.
-- **Drive time** starts with an example. Drag both pins, tap a stop to place it, or tap an office for work. The estimates use local roads without traffic. Changing departure times changes the arrivals. The weekly total uses your selected days and an average month uses 52 weeks divided by 12. Explore keeps the precise pins in memory until you leave the mode.
+- **Drive time** starts with an example. Drag both pins, tap a stop to place it, or tap an office for work. The estimates use local roads without traffic. Changing departure times changes the arrivals. The weekly total uses your selected days and an average month uses 52 weeks divided by 12. A custom home stays in the open finder until you clear it or reload. **Reachable** checks both directions for opportunities.
 
 - **Directory** searches names, phone numbers, streets, cities and ZIPs. Open an office to see its sources, date, address, phone, directions, website and any supported observations. Use Filters to narrow the list.
 - **[Detailed map tools](https://dental-pe-nextjs.vercel.app/directory?tab=map)** show individual offices with optional grouping and layers for residential areas, income, education or residents per listed office. The commute and drive-area tools use a [local road graph](data/routing/README.md). Times are model estimates without live traffic.
@@ -62,6 +65,7 @@ In a second terminal, use Playwright Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUT
 
 ~~~sh
 node scripts/check-opportunities.cjs http://localhost:3000
+node scripts/check-market-atlas.cjs http://localhost:3000 --previous-review
 node scripts/check-directory.cjs http://localhost:3000
 node scripts/check-land-use-map.cjs http://localhost:3000
 node scripts/check-socioeconomic-map.cjs http://localhost:3000

@@ -12,6 +12,13 @@ import {people,type Context} from '@/lib/explore/geography'
 import type {Region} from '@/lib/opportunities/recommend'
 import {center,distanceMiles} from '@/lib/opportunities/geography'
 import {useFinder} from '../opportunities/context'
+import type {Measurement} from '@/lib/explore/study'
+import {scheduleFor} from '@/lib/explore/access'
+import type {AddressGroup,Addresses} from '@/lib/explore/local-labels'
+import type {RouteCheck} from '@/lib/explore/road-check'
+import {both,inRange} from '@/lib/explore/reach'
+import {adDate,trainees} from '@/lib/explore/assessment'
+import {StudyHere} from './site-guide'
 import {Bands,Color} from './key'
 
 const percentage=(n?:number)=>n==null || !Number.isFinite(n)?'—':n.toFixed(1)+'%'
@@ -105,7 +112,8 @@ function PracticeSummary({signal:s,inventory,lens,jobNote,offices}:{signal:AreaS
   </>
 }
 
-export function AreaGuide({inventory,signal,bench,lens,locked,lock,compact,toggle,other,compare,chooseArea,zoom,offices,next,jobNote,shade,shadeBy,close,tab,setTab,ads,list}:{
+export function AreaGuide({analyze,inventory,signal,bench,lens,locked,lock,compact,toggle,other,compare,chooseArea,zoom,offices,next,jobNote,shade,shadeBy,close,tab,setTab,ads,list}:{
+  analyze?:()=>void
   inventory:Inventory;signal:AreaSignal;bench:Reference;lens:Lens;locked:boolean;lock:(value:boolean)=>void
   compact:boolean;toggle:()=>void;other?:Region;compare:(zip:string)=>void;chooseArea:(r:Region)=>void;zoom:()=>void;offices:(k?:string)=>void;next?:()=>void;jobNote:string
   shade:Shade;shadeBy:(s:Shade)=>void;close:()=>void
@@ -119,6 +127,8 @@ export function AreaGuide({inventory,signal,bench,lens,locked,lock,compact,toggl
   const activeTab=!locked?'market':tab
   const around=useMemo(()=>activeTab==='nearby'?neighborhood(r,inventory,ads):undefined,[r,inventory,ads,activeTab])
   const tip=message(signal,lens,inventory,jobNote)
+  const checked=r.offices.flatMap(o=>ads.get(o.id)??[])
+  const undated=checked.filter(a=>!a.listing.ad.posted)
   const suggested=suggestedOffices(signal,lens,inventory,ads)
   return <section className="xp-guide xp-area xp-glass" aria-label="Area guide" data-compact={compact} data-pinned={locked} data-zip={r.zip}>
     <div className="xp-head">
@@ -155,11 +165,14 @@ export function AreaGuide({inventory,signal,bench,lens,locked,lock,compact,toggl
               <button key={k} aria-pressed={activeTab===k} onClick={()=>setTab(k)}>{tabs[k]}</button>
             )}
           </div>
+          {analyze&&['market','nearby'].includes(activeTab)&&<StudyHere click={analyze}/>}
           {activeTab==='market'?<>
             <Ratios r={r} refData={bench}/>
             <div className="xp-read">
               <h3><ChartNoAxesColumn size={16}/>{read.headline}</h3>
               <p>{read.why}</p>{tip!==read.why&&<p>{tip}</p>}
+              {checked.length===1?<p className="xp-source-line">{adDate(checked[0].listing)}</p>:
+                !!undated.length&&<p className="xp-source-line">Posting date unknown for {undated.length} of {checked.length} checked ads.</p>}
               {suggested.length>0&&<button className="xp-link" onClick={()=>list(suggested)}>
                 {suggested.length===1?'View this office':'View '+amount(suggested.length,'matching office')}<ChevronRight size={14}/>
               </button>}
@@ -171,7 +184,7 @@ export function AreaGuide({inventory,signal,bench,lens,locked,lock,compact,toggl
               'All offices inside it have the same ZIP.'}</p>
             <div className="xp-bin-list xp-nearby">
               {(inventory.chosen||inventory.filtered)&&<button className="xp-bin" disabled={!around.matches.length} onClick={()=>list(around.matches)}>Matching offices<b>{around.matches.length}</b><ChevronRight size={14}/></button>}
-              {jobNote?<p className="xp-caption">{jobNote}</p>:<button className="xp-bin" disabled={!around.jobs.length} onClick={()=>list(around.jobs)}>Offices with current ads<b>{around.jobs.length}</b><ChevronRight size={14}/></button>}
+              {jobNote?<p className="xp-caption">{jobNote}</p>:<button className="xp-bin" disabled={!around.jobs.length} onClick={()=>list(around.jobs)}>Offices with checked ads<b>{around.jobs.length}</b><ChevronRight size={14}/></button>}
               <button className="xp-bin" disabled={!around.paths.length} onClick={()=>list(around.paths)}>Buy-in mentions<b>{around.paths.length}</b><ChevronRight size={14}/></button>
             </div>
           </>:<p className="xp-info">{r.gap||'No comparable four-mile area here.'} Counts above refer to the ZIP.</p>:
@@ -197,17 +210,29 @@ export function AreaGuide({inventory,signal,bench,lens,locked,lock,compact,toggl
   </section>
 }
 
-export function OfficeGuide({dots,chosen,choose,back,drive,zoom,ads,lens,traits,site,showSite,returnTo}:{
+function streetTime(check:RouteCheck,id:string) {
+  const pair=check.routes.get(id)
+  if(!pair)return 'No road link'
+  const minute=(v:number|null)=>v==null?'Over 20 min or no route':Math.ceil(v/60)+' min'
+  return pair[0]===0&&pair[1]===0?'Same road junction':minute(pair[1])+' to pin · '+minute(pair[0])+' from pin'
+}
+
+export function OfficeGuide({check,addresses,related,cluster,analyze,measurement,dots,chosen,choose,back,drive,zoom,ads,lens,traits,site,showSite,fromBrief,returnTo}:{
+  check?:RouteCheck;addresses:Addresses;related?:AddressGroup;cluster?:(g:AddressGroup)=>void
+  analyze?:(d:Dot)=>void;measurement?:Measurement
   dots:Dot[];chosen?:Dot;choose:(id:string)=>void;back:()=>void;drive:(dot:Dot)=>void;zoom:(dot:Dot)=>void;ads:AdMap;lens:Lens;traits:Traits
   site?:{domain:string;offices:Dot[]};showSite:(dots:Dot[])=>void
-  returnTo?:()=>void
+  fromBrief?:boolean;returnTo?:()=>void
 }) {
-  const {book,open,index}=useFinder()
+  const {book,open,index,planner}=useFinder()
   const [q,search]=useState('')
   const [limit,show]=useState(60)
   const query=q.trim().toLowerCase()
   const found=query?dots.filter(({row})=>[row.name,row.office.address,row.office.city,row.zip].join(' ').toLowerCase().includes(query)):dots
   const row=chosen?.row
+  const building=row&&addresses.together.get(row.id),street=row&&addresses.along.get(row.id)
+  const route=row&&planner.travel?.times.get(row.id)
+  const hours=chosen&&scheduleFor(chosen)
   const phone=contactPhone(row?.office.phone)
   const website=safeWebsite(row?.office.website)
   const saved=row && book.ids.has(row.id)
@@ -222,11 +247,13 @@ export function OfficeGuide({dots,chosen,choose,back,drive,zoom,ads,lens,traits,
     offer.newGrads==='yes'&&'New grads welcome',offer.timing==='class2027'&&'Class of 2027'].filter(Boolean).join(' · ')
   return <section aria-label="Explore offices" className="xp-guide xp-offices xp-glass">
     <div className="xp-head">
-      <button className="xp-link" onClick={()=>row && dots.length>1?choose(''):(returnTo??back)()}><ArrowLeft size={14}/>{row && dots.length>1?'Office list':lens==='drive'?'Drive planner':returnTo?'Back to filters':'Area guide'}</button>
+      <button className="xp-link" onClick={()=>row && dots.length>1?choose(''):(returnTo??back)()}><ArrowLeft size={14}/>{row && dots.length>1?'Office list':lens==='drive'?'Drive planner':fromBrief?'My brief':returnTo?'Back to filters':'Area guide'}</button>
       <button className="xp-icon" aria-label="Close offices" onClick={back}><X size={16}/></button>
     </div>
     {row && chosen?<div className="xp-guide-body" key={row.id}>
       <h2>{row.name}</h2><p className="xp-address">{row.office.address} · {row.office.city} {row.zip}</p>
+      {check?.checked&&<p className="xp-time-hint">{streetTime(check,row.id)}</p>}
+      {analyze&&<StudyHere click={()=>analyze(chosen)} m={measurement}/>}
       {(phone||website)&&<div className="xp-contact">
         {phone&&<a className="xp-link" href={'tel:+1'+phone}><Phone size={13}/>{row.office.phone}</a>}
         {website&&<a className="xp-link" href={website} target="_blank" rel="noreferrer"><Globe size={13}/>Website<ArrowUpRight size={12}/></a>}
@@ -235,6 +262,14 @@ export function OfficeGuide({dots,chosen,choose,back,drive,zoom,ads,lens,traits,
         <p className="xp-bin-name"><Color bin={chosen.bin}/>{chosen.bin.label}</p>
         <p className="xp-info">{chosen.bin.info}</p>
       </>}
+      {cluster&&planner.travel&&route&&!!route[0]&&!!route[1]&&<button className="xp-drive-here" onClick={()=>drive(chosen)}>
+        <CarFront size={15}/><span>{both(route[0],route[1])} · {inRange(route,planner.limits)?'Fits limits':'Over limit'}
+        <small>From your home pin · No traffic</small></span><ChevronRight size={13}/></button>}
+      {cluster&&(building||street)&&<div className="xp-web">
+        {building&&<button className="xp-link" onClick={()=>cluster(building)}>At this address · {building.dots.length} offices <ArrowUpRight size={13}/></button>}
+        {street&&<button className="xp-link" onClick={()=>cluster(street)}>{street.dots.length} nearby on {street.name} <ArrowUpRight size={13}/></button>}
+        <p>Separate directory listings. Verify suites and relationships.</p>
+      </div>}
       {site && <div className="xp-web">
         <button className="xp-link" onClick={()=>showSite(site.offices)}>Map {site.offices.length} offices sharing this site<ArrowUpRight size={14}/></button>
         <p>{site.domain} · Verify each affiliation.</p>
@@ -244,11 +279,15 @@ export function OfficeGuide({dots,chosen,choose,back,drive,zoom,ads,lens,traits,
         return <p key={id} className="xp-info"><b>{index.byOption.get(id)?.label}</b> · {f?f.kind==='lead'?'Lead':'Documented':'Unknown'}</p>
       })}
       {ad && <button className="xp-ad" onClick={()=>open(row.id,ad.listing.ad.id)}>{ad.listing.ad.status==='confirmed_open'?'Confirmed opening':'View ad'} · {titles[ad.listing.ad.title]} <ArrowUpRight size={14}/></button>}
+      {ad&&<p className="xp-caption">{adDate(ad.listing)}</p>}
       {terms&&<p className="xp-info">{terms}</p>}
       {(path||mentor)&&<div className="xp-read">
         <h3>{path?(equity(row)?'Buy-in mentioned':'Group partnership lead'):(documented(row,'mentorship')?'Mentorship':'Mentorship lead')}</h3>
         <p>{(path??mentor)?.detail}</p>
       </div>}
+      {hours&&<details className="xp-method xp-hours-source"><summary>Posted office hours</summary>
+        <p>{hours.note.text}</p><a className="xp-link" href={hours.note.link} target="_blank" rel="noreferrer">Source · {hours.note.date}<ArrowUpRight size={13}/></a></details>}
+      {row.names>0&&<p className="xp-info">{amount(row.names,'name')} on the office roster. Verify current schedules and visiting dentists.</p>}
       {!!facts?.length && <div className="xp-tags">{facts.slice(0,8).map(([k])=><span key={k}>{index.byOption.get(k)?.label}</span>)}</div>}
       {estimated(row.office) && <p className="xp-info">Estimated map pin. Confirm the address.</p>}
       <div className="xp-actions">
@@ -260,14 +299,22 @@ export function OfficeGuide({dots,chosen,choose,back,drive,zoom,ads,lens,traits,
         <button className="xp-link" onClick={()=>drive(chosen)}><CarFront size={14}/>Drive here</button>
       </div>
     </div>:<div className="xp-guide-body">
-      <h2>{amount(found.length,'office')}</h2>
+      <h2>{related?related.name+' · ':''}{amount(found.length,'office')}</h2>
+      {related&&<p className="xp-info">{related.type==='building'?'The street address matches. Verify suites, practice identities and any affiliations.':'A cluster of mapped practices with this street name, each within ¾ mile of a common office. Check entrances and road access.'}</p>}
       {(q||dots.length>12)&&<label className="xp-text-input"><Search size={15}/><input type="search" value={q}
         aria-label="Search these offices" placeholder="Name, address, city or ZIP" onChange={e=>{search(e.target.value);show(60)}}/></label>}
-      <div className="xp-results">{found.slice(0,limit).map(({row,bin})=><button key={row.id} onClick={()=>choose(row.id)}>
+      <div className="xp-results">{found.slice(0,limit).map(({row,bin})=>{
+        const roles=ads.get(row.id)
+        const badge=roles?.length?[bin.id!=='ad'&&bin.id!=='grad'&&bin.id!=='class'?bin.label:'',
+          roles.length===1?'Checked ad':amount(roles.length,'checked ad'),trainees(row,ads)?'New grads welcome':''].filter(Boolean).join(' · '):bin.label
+        return <button key={row.id} onClick={()=>choose(row.id)}>
         <Color bin={bin}/><span><strong>{row.name}</strong><small>{row.office.address} · {row.zip}</small>
-          <small>{bin.label}{ads.has(row.id)&&bin.id!=='ad'&&lens!=='hiring'?' · Current ad':''}</small>
+          {check?.checked&&<small className="xp-time-hint">{streetTime(check,row.id)}</small>}
+          <small>{badge}</small>
+          {!!roles?.length&&<small className="xp-checked">{roles.length===1?adDate(roles[0].listing):
+            roles.every(p=>p.listing.ad.posted)?'See posting dates':'Some posting dates unknown'}</small>}
         </span><ChevronRight size={14}/>
-      </button>)}</div>
+      </button>})}</div>
       {!found.length&&<p className="xp-info">No offices match this search. <button className="xp-link" onClick={()=>search('')}>Clear search</button></p>}
       {found.length>limit&&<button className="xp-link" onClick={()=>show(n=>n+60)}>Show {Math.min(found.length-limit,60)} more<ChevronDown size={14}/></button>}
     </div>}

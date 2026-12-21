@@ -4,7 +4,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { KEY, initial, readPersonal, type Personal } from '@/lib/opportunities/storage'
 import type { Index, Times } from '@/lib/opportunities/recommend'
-import type { RoadScreen } from '@/lib/maps/commute'
+import {screenRoads} from '@/lib/maps/drive-screen'
 
 export function usePersonal() {
   const [value, setValue] = useState(initial)
@@ -44,24 +44,12 @@ export function useDrives(index: Index, homes: string[], avoidTolls: boolean): S
     const hash = JSON.stringify(pins.map(o => o.point))
     return {pins, hash}
   }, [index])
-  // Only the two public home ZIP anchors and public office points travel to
-  // this endpoint. A new set of coordinates invalidates even a warm cache.
+  // The saved finder preferences still use public ZIP centers. A changed
+  // set of coordinates invalidates even a warm cache.
   const results = useQueries({queries:homes.map(zip => ({
     queryKey:['commute-screen-v1', zip, avoidTolls, destinations.hash],
     staleTime:Infinity, gcTime:30 * 60_000, retry:false,
-    queryFn:async ({signal}: {signal: AbortSignal}) => {
-      const response = await fetch('/api/commute-screen', {
-        method:'POST', headers:{'Content-Type':'application/json'}, cache:'no-store',
-        body:JSON.stringify({zip, avoidTolls, points:destinations.pins.map(row => row.point)}),
-        signal:AbortSignal.any([signal, AbortSignal.timeout(32_000)]),
-      })
-      const data = await response.json() as RoadScreen & {error?:string}
-      if (!response.ok || !Array.isArray(data.pairs) || data.pairs.length !== destinations.pins.length ||
-        !data.pairs.every(p => p === null || (Array.isArray(p) && p.length === 3 &&
-          p.slice(0, 2).every(s => s === null || (Number.isInteger(s) && s >= 0 && s <= 3600)) &&
-          Number.isFinite(p[2])))) throw new Error(data.error || 'Incomplete route estimates.')
-      return data
-    },
+    queryFn:({signal}: {signal: AbortSignal})=>screenRoads({zip},destinations.pins.map(row=>row.point!),avoidTolls,signal),
   }))})
   const maps = useMemo(() => results.map(r => r.data ? new Map(destinations.pins.map((o,i) => [o.id, r.data!.pairs[i]])) : undefined),
     // A screen is ordered like the request, even when two offices share a pin.

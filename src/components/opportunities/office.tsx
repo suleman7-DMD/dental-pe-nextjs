@@ -14,9 +14,9 @@ import {sameAd} from '@/lib/jobs/corroboration'
 import {sourceLink} from '@/lib/jobs/public'
 import {schedules,titles} from '@/lib/jobs/facts'
 
-export function driveLabel(pair: RoadPair | undefined) {
+export function driveLabel(pair: RoadPair | undefined, horizon=60) {
   if (!pair) return 'No road estimate'
-  if (pair[0] == null || pair[1] == null) return 'No round trip within 60 min each way'
+  if (pair[0] == null || pair[1] == null) return 'No round trip within '+horizon+' min each way'
   if (!pair[0] && !pair[1]) return 'Same road junction'
   return Math.ceil(pair[0] / 60) + ' min out · ' + Math.ceil(pair[1] / 60) + ' back'
 }
@@ -142,7 +142,7 @@ function followUp(f: Fit, prefs: Preferences) {
 }
 
 export function FitSummary({row}: {row:Prospect}) {
-  const {index,prefs,search,screens,preview} = useFinder()
+  const {index,prefs,search,screens,preview,planner,investigate} = useFinder()
   const {current,pairs}=useOfficeJobs(row.id)
   const checks = preview && !prefs.rules.some(r=>r.id===preview.id) ? previewRules(prefs,preview.id) : prefs
   const fit = search.byId.get(row.id)
@@ -167,6 +167,11 @@ export function FitSummary({row}: {row:Prospect}) {
     <h3>{prefs.goal === 'job' ? 'What to ask' : 'What to investigate'}</h3>
     <p>{current.length && prefs.goal==='job' ?
       'Is this role still open at this location? Could I start in summer 2027, and who would mentor me on my scheduled days?':followUp(fit,checks)}</p>
+    {row.point&&<div className="of-study-actions">
+      <button className="of-link" onClick={()=>investigate(row.id,'study')}><MapPin size={14}/>Area guide</button>
+      <button className="of-link" onClick={()=>investigate(row.id,'drive')}><CarFront size={15}/>Drive to office</button>
+      {planner.travel&&<small>From your pin · {driveLabel(planner.travel.times.get(row.id),planner.horizon)} · No traffic</small>}
+    </div>}
     {fit.excluded && <p className="of-caution">{fit.excluded}</p>}
     {row.work && !sameJob && !cited(row.work.link,row.work.text) && <p>{row.work.text}</p>}
     {step && !step.url.startsWith('tel:') && !sameJob && !cited(step.url) && <a className="of-link" target="_blank" rel="noreferrer" href={step.url}>
